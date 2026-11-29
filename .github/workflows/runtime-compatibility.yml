@@ -74,7 +74,7 @@ jobs:
 
   portability-identity:
     needs: portability
-    if: always() && github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     permissions:
       contents: read
       actions: read
