@@ -160,7 +160,7 @@ JSONL and JUnit while retaining the `python -S` runtime isolation lane. See
 
 ## Runtime and development Python policy
 
-The standard-library runtime supports Python 3.10+; this change preserves the
+The standard-library runtime supports Python 3.10+ (✅ 3.12 confirmed by SHA comparison / 🧪 built and tested on the newest 3.x / ⭐ recommended: the newest 3.x); this change preserves the
 existing runtime floor. The separate `runtime-compatibility` CI lane executes
 behavior tests with `python -S`, without installing pytest or any third-party
 package. Development/test environments use Python 3.11+ and a committed uv lock:
