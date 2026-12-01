@@ -32,20 +32,22 @@ and version an explicitly lossless larger alphabet, rather than
 silently mapping them to A/C/G/T or a 20-residue code.
 There is no implicit Unicode normalization or parsing of FASTA.
 
-Once the SSIS packer has produced bytes, **PSWB's optional** SPA1
-`alphabet_encode(packed, characters)` can represent them using
-arbitrary hiragana/katakana/kanji/individual emoji codepoints.
-The SPA1 format is defined at
-[PySaiyanWeBoo #338](https://github.com/myon-bioinformatics/PySaiyanWeBoo/pull/338);
-the 13-byte SQS1 header remains inside SPA1's bytes.
+Once the SSIS packer has produced bytes, **CCCC's canonical**
+`spell(packed, alphabet)` can represent them as printable characters.
+The [CCCC #37 spell/unspell PR](https://github.com/myon-bioinformatics/CaChereCyCle/pull/37)
+preserves PSWB's existing 64/128/4096 saved-spell representation without
+introducing a new incompatible SPA1 envelope. A supported custom alphabet
+is an ordered, distinct set of **2^k** permissible codepoints; arbitrary
+character-group selections must yield a supported size. No CCCC dependency
+is introduced in this SSIS packer.
 
 At 1000 DNA bases, SQS1 is **263 bytes** instead of 1000 ASCII bytes.
 For 1000 standard protein residues, it is **638 bytes** instead of 1000.
-These are exact examples before adding SPA1's 20-byte envelope or its
+These are exact examples before adding CCCC's CRC-16 and spell character encoding or its
 UTF-8 character encoding. They are **not** measurements of on-disk
 size, real input text with FASTA annotations, or LLM token count.
 
-For payloads above PSWB's initial 8192-byte frame cap, chunk a
+For payloads above any tool-specific transport limit, chunk a
 stream into separately versioned frames; do not silently truncate.
 SSIS supports sequences of up to 1,000,000 accepted residues.
 Only stdlib, no external fetch, CCCC, browser or plotting dependency.
