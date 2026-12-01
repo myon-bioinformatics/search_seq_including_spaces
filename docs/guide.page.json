@@ -1,8 +1,8 @@
 {
   "schema": "pswb-page/1",
-  "title": "search_seq_including_spaces 利用ガイド",
+  "title": "SciSeqInfSuites (SSIS) 利用ガイド",
   "theme": "modern",
-  "description": "前後の配列を指定し、間の配列を無視して該当箇所を探すツール。塩基やアミノ酸のスペースを含む配列を見つけ、CSV / JSONL に出力します。",
+  "description": "Scientific Sequence Informatics Suites（SSIS）。DNA・RNA・タンパク質の配列検索、比較、解析、構造データの取り扱いを支援するツール群です。",
   "icon": "./icon.png",
   "favicon": "./favicon.png",
   "blocks": [
