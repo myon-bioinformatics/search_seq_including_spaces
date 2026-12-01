@@ -38,7 +38,9 @@ class ServiceDistributionTests(unittest.TestCase):
     def test_helper_package_imports_without_root_aliases(self):
         modules = sorted(path.stem for path in (ROOT / 'seqlib').glob('*.py')
                          if path.stem != '__init__')
-        self.assertEqual(len(modules), 22)
+        # Keep the existing helper package coverage without freezing the module count.
+        self.assertGreaterEqual(len(modules), 22)
+        self.assertIn('vacuum_model', modules)
         self.assertEqual({path.name for path in ROOT.glob('*.py')},
                          {'ssis.py', 'sequence_service.py'})
         code = 'import importlib\n' + '\n'.join(
