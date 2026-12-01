@@ -117,6 +117,16 @@ python ssis.py protein roi in.fasta --ascii         # regions of interest (heuri
 
 Ambiguity codes B/Z/J/X are excluded by default (`--ambiguity mean-of-candidates` to opt in). Exit code 2 means an input error. Details, thresholds and limitations: [docs/protein.md](docs/protein.md).
 
+## 🧬 可逆な塩基・タンパク質ビット詰め（SQS1）
+
+DNA・RNAを2ビット/残基、標準20アミノ酸を5ビット/残基に
+**厳密に往復できる形式**で格納する `seqlib/sequence_bitpack.py` を追加しました。
+長さ、配列種別、CRC32、終端パディングを検査し、曖昧記号や欠損を
+勝手に補完しません。得られたバイト列はPSWBの任意文字集合SPA1に渡せます。
+
+このビット詰めが**配列の情報量削減**を担当し、PSWBは文字表現だけを担当します。
+[仕様・上限・PSWBとの接続例](docs/sequence-bitpack.md)。
+
 ## Experimental vacuum 3D mechanics
 
 The new stdlib-only `vacuum` CLI evaluates Coulomb, Lennard-Jones and
