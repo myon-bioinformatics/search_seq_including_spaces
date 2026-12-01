@@ -494,7 +494,7 @@ def run_vacuum(args):
     if len(text) > 1024 * 1024:
         raise ValueError('parameter JSON exceeds 1 Mi characters')
     params = strict_json(text)
-    structure = parse_structure(source, format=args.input_format, max_atoms=256)
+    structure = parse_structure(source, format=args.input_format, max_atoms=20000)
     return dump(vacuum_evaluate(structure, params, model=args.model)), 0
 
 
