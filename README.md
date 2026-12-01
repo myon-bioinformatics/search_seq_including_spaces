@@ -1,9 +1,11 @@
-# search_seq_including_spaces
+# SciSeqInfSuites (SSIS)
+
+**Scientific Sequence Informatics Suites**
 
 🌐 [GitHub Pages](https://myon-bioinformatics.github.io/search_seq_including_spaces/) · 🏠 [Portfolio](https://myon-bioinformatics.github.io/)
 
 <p align="center">
-  <img src="https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png" alt="search_seq_including_spaces icon" width="160" />
+  <img src="https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png" alt="SciSeqInfSuites icon" width="160" />
 </p>
 
 [Icon](https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png) · [Favicon](https://myon-bioinformatics.github.io/search_seq_including_spaces/favicon.png)
@@ -115,6 +117,30 @@ python ssis.py protein roi in.fasta --ascii         # regions of interest (heuri
 
 Ambiguity codes B/Z/J/X are excluded by default (`--ambiguity mean-of-candidates` to opt in). Exit code 2 means an input error. Details, thresholds and limitations: [docs/protein.md](docs/protein.md).
 
+## 🧬 可逆な塩基・タンパク質ビット詰め（SQS1）
+
+DNA・RNAを2ビット/残基、標準20アミノ酸を5ビット/残基に
+**厳密に往復できる形式**で格納する `seqlib/sequence_bitpack.py` を追加しました。
+長さ、配列種別、CRC32、終端パディングを検査し、曖昧記号や欠損を
+勝手に補完しません。得られたバイト列はCCCC #37の互換性を保った`spell/unspell`に渡せます。
+
+このビット詰めが**配列の情報量削減**を担当し、CCCCは文字表現を担当し、PSWBはページ保存UIを担当します。
+[仕様・上限・PSWBとの接続例](docs/sequence-bitpack.md)。
+
+## Experimental vacuum 3D mechanics
+
+The new stdlib-only `vacuum` CLI evaluates Coulomb, Lennard-Jones and
+harmonic-bond energies and atomic forces from a **known** PDB/mmCIF structure
+and explicit atom-level force-field parameters. It returns display-ready
+3D coordinates for DRAgoWing. This is a small, deterministic single-point
+baseline, **not** sequence-to-fold prediction, energy minimization or
+a validated molecular-dynamics engine. See [the contract, examples and
+limitations](docs/vacuum-3d.md).
+
+```sh
+python -S ssis.py vacuum molecule.pdb --input-format pdb --parameters forcefield.json
+```
+
 ## Streaming sequence readers
 
 `sequence_readers.read_sequences()` yields common `SequenceRecord` values from
@@ -140,7 +166,7 @@ gap and ambiguity policies. Details and scientific boundaries:
 [docs/comparison.md](docs/comparison.md).
 
 ## SEARCH_SEQUENCE_IMAGE
-![search_seq_including_spaces search illustration](docs/images/search_seq_including_spaces-search.jpg)
+![SciSeqInfSuites search illustration](docs/images/search_seq_including_spaces-search.jpg)
 
 ## References
 - About Nucleotides:https://www.ncbi.nlm.nih.gov/nuccore/
