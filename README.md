@@ -1,9 +1,11 @@
-# search_seq_including_spaces
+# SciSeqInfSuites (SSIS)
+
+**Scientific Sequence Informatics Suites**
 
 🌐 [GitHub Pages](https://myon-bioinformatics.github.io/search_seq_including_spaces/) · 🏠 [Portfolio](https://myon-bioinformatics.github.io/)
 
 <p align="center">
-  <img src="https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png" alt="search_seq_including_spaces icon" width="160" />
+  <img src="https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png" alt="SciSeqInfSuites icon" width="160" />
 </p>
 
 [Icon](https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png) · [Favicon](https://myon-bioinformatics.github.io/search_seq_including_spaces/favicon.png)
@@ -140,7 +142,7 @@ gap and ambiguity policies. Details and scientific boundaries:
 [docs/comparison.md](docs/comparison.md).
 
 ## SEARCH_SEQUENCE_IMAGE
-![search_seq_including_spaces search illustration](docs/images/search_seq_including_spaces-search.jpg)
+![SciSeqInfSuites search illustration](docs/images/search_seq_including_spaces-search.jpg)
 
 ## References
 - About Nucleotides:https://www.ncbi.nlm.nih.gov/nuccore/
