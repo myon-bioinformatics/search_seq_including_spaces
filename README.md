@@ -2,24 +2,24 @@
 
 **Scientific Sequence Informatics Suites**
 
-🌐 [GitHub Pages](https://myon-bioinformatics.github.io/search_seq_including_spaces/) · 🏠 [Portfolio](https://myon-bioinformatics.github.io/)
+🌐 [GitHub Pages](https://myon-bioinformatics.github.io/SciSeqInfSuites/) · 🏠 [Portfolio](https://myon-bioinformatics.github.io/)
 
 <p align="center">
-  <img src="https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png" alt="SciSeqInfSuites icon" width="160" />
+  <img src="https://myon-bioinformatics.github.io/SciSeqInfSuites/icon.png" alt="SciSeqInfSuites icon" width="160" />
 </p>
 
-[Icon](https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png) · [Favicon](https://myon-bioinformatics.github.io/search_seq_including_spaces/favicon.png)
+[Icon](https://myon-bioinformatics.github.io/SciSeqInfSuites/icon.png) · [Favicon](https://myon-bioinformatics.github.io/SciSeqInfSuites/favicon.png)
 ## Summary
 ![DNA_IMAGE](line_dna_short.webp)
 
 - Narrowly, find sequences including nucleotide (or amino acid) spaces and output the results to CSV files.
 - Broadly, you can find the specific sequences of front and back while ignoring the middle sequences.
 - Language: Python (CI-tested on 3.10–3.14)
->__Note__ Bioinformatics tips are collected on the [repository Wiki](https://github.com/myon-bioinformatics/search_seq_including_spaces/wiki).
+>__Note__ Bioinformatics tips are collected on the [repository Wiki](https://github.com/myon-bioinformatics/SciSeqInfSuites/wiki).
 
-![GitHub license](https://img.shields.io/github/license/myon-bioinformatics/search_seq_including_spaces)
-![GitHub last commit](https://img.shields.io/github/last-commit/myon-bioinformatics/search_seq_including_spaces)
-[![CI](https://github.com/myon-bioinformatics/search_seq_including_spaces/actions/workflows/ci.yml/badge.svg)](https://github.com/myon-bioinformatics/search_seq_including_spaces/actions/workflows/ci.yml)
+![GitHub license](https://img.shields.io/github/license/myon-bioinformatics/SciSeqInfSuites)
+![GitHub last commit](https://img.shields.io/github/last-commit/myon-bioinformatics/SciSeqInfSuites)
+[![CI](https://github.com/myon-bioinformatics/SciSeqInfSuites/actions/workflows/ci.yml/badge.svg)](https://github.com/myon-bioinformatics/SciSeqInfSuites/actions/workflows/ci.yml)
 
 [![GitHub followers](https://img.shields.io/github/followers/myon-bioinformatics?style=social)](https://github.com/myon-bioinformatics)
 [![Reddit User Karma](https://img.shields.io/reddit/user-karma/combined/myon_reddit?style=social)](https://www.reddit.com/user/myon_reddit/)

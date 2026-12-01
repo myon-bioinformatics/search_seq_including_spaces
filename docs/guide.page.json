@@ -30,7 +30,7 @@
                 },
                 {
                   "type": "output",
-                  "text": "git clone https://github.com/myon-bioinformatics/search_seq_including_spaces.git\ncd search_seq_including_spaces"
+                  "text": "git clone https://github.com/myon-bioinformatics/SciSeqInfSuites.git\ncd SciSeqInfSuites"
                 }
               ]
             },
@@ -102,7 +102,7 @@
                       {
                         "id": "get",
                         "title": "📥 ファイルを置く",
-                        "command": "curl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/search_seq_including_spaces/main/ssis.py",
+                        "command": "curl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/SciSeqInfSuites/main/ssis.py",
                         "needs": "🌐 ネットワーク"
                       },
                       {
@@ -135,7 +135,7 @@
                       {
                         "id": "get",
                         "title": "📥 ファイルを置く",
-                        "command": "curl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/search_seq_including_spaces/main/ssis.py",
+                        "command": "curl -fsSLO https://raw.githubusercontent.com/myon-bioinformatics/SciSeqInfSuites/main/ssis.py",
                         "needs": "🌐 ネットワーク"
                       },
                       {
@@ -162,19 +162,19 @@
           "items": [
             {
               "label": "📦 リポジトリ",
-              "href": "https://github.com/myon-bioinformatics/search_seq_including_spaces"
+              "href": "https://github.com/myon-bioinformatics/SciSeqInfSuites"
             },
             {
               "label": "📖 README",
-              "href": "https://github.com/myon-bioinformatics/search_seq_including_spaces#readme"
+              "href": "https://github.com/myon-bioinformatics/SciSeqInfSuites#readme"
             },
             {
               "label": "📄 ssis.py",
-              "href": "https://github.com/myon-bioinformatics/search_seq_including_spaces/blob/main/ssis.py"
+              "href": "https://github.com/myon-bioinformatics/SciSeqInfSuites/blob/main/ssis.py"
             },
             {
               "label": "📚 Wiki",
-              "href": "https://github.com/myon-bioinformatics/search_seq_including_spaces/wiki"
+              "href": "https://github.com/myon-bioinformatics/SciSeqInfSuites/wiki"
             }
           ]
         }
