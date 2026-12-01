@@ -117,6 +117,20 @@ python ssis.py protein roi in.fasta --ascii         # regions of interest (heuri
 
 Ambiguity codes B/Z/J/X are excluded by default (`--ambiguity mean-of-candidates` to opt in). Exit code 2 means an input error. Details, thresholds and limitations: [docs/protein.md](docs/protein.md).
 
+## Experimental vacuum 3D mechanics
+
+The new stdlib-only `vacuum` CLI evaluates Coulomb, Lennard-Jones and
+harmonic-bond energies and atomic forces from a **known** PDB/mmCIF structure
+and explicit atom-level force-field parameters. It returns display-ready
+3D coordinates for DRAgoWing. This is a small, deterministic single-point
+baseline, **not** sequence-to-fold prediction, energy minimization or
+a validated molecular-dynamics engine. See [the contract, examples and
+limitations](docs/vacuum-3d.md).
+
+```sh
+python -S ssis.py vacuum molecule.pdb --input-format pdb --parameters forcefield.json
+```
+
 ## Streaming sequence readers
 
 `sequence_readers.read_sequences()` yields common `SequenceRecord` values from
