@@ -122,9 +122,9 @@ Ambiguity codes B/Z/J/X are excluded by default (`--ambiguity mean-of-candidates
 DNA・RNAを2ビット/残基、標準20アミノ酸を5ビット/残基に
 **厳密に往復できる形式**で格納する `seqlib/sequence_bitpack.py` を追加しました。
 長さ、配列種別、CRC32、終端パディングを検査し、曖昧記号や欠損を
-勝手に補完しません。得られたバイト列はPSWBの任意文字集合SPA1に渡せます。
+勝手に補完しません。得られたバイト列はCCCC #37の互換性を保った`spell/unspell`に渡せます。
 
-このビット詰めが**配列の情報量削減**を担当し、PSWBは文字表現だけを担当します。
+このビット詰めが**配列の情報量削減**を担当し、CCCCは文字表現を担当し、PSWBはページ保存UIを担当します。
 [仕様・上限・PSWBとの接続例](docs/sequence-bitpack.md)。
 
 ## Experimental vacuum 3D mechanics
