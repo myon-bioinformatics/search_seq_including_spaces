@@ -28,14 +28,20 @@ def pack_sequence(sequence: str, kind: str) -> bytes:
         raise ValueError("sequence exceeds 1,000,000 residues")
     alphabet, width, kind_id = _ALPHABETS[kind]
     indices = {symbol: i for i, symbol in enumerate(alphabet)}
-    bits = 0
+    # Stream partial bytes rather than building a huge O(N^2) bignum.
+    payload = bytearray()
+    carry = available = 0
     for position, symbol in enumerate(sequence):
         if symbol not in indices:
             raise ValueError(f"unsupported {kind} residue at offset {position}: {symbol!r}")
-        bits = (bits << width) | indices[symbol]
-    total_bits = len(sequence) * width
-    padding = (-total_bits) % 8
-    payload = (bits << padding).to_bytes((total_bits + 7) // 8, "big")
+        carry = (carry << width) | indices[symbol]
+        available += width
+        if available >= 8:
+            available -= 8
+            payload.append((carry >> available) & 255)
+            carry &= (1 << available) - 1
+    if available:
+        payload.append(carry << (8 - available))
     return (MAGIC + bytes([kind_id]) + len(sequence).to_bytes(4, "big") +
             zlib.crc32(sequence.encode("ascii")).to_bytes(4, "big") + payload)
 
@@ -60,22 +66,22 @@ def unpack_sequence(data: bytes, *, expected_kind: str | None = None) -> tuple[s
     byte_count = (total_bits + 7) // 8
     if len(data) != HEADER + byte_count:
         raise ValueError("packed length is inconsistent")
-    padding = (-total_bits) % 8
-    packed = int.from_bytes(data[HEADER:], "big")
-    if packed & ((1 << padding) - 1):
-        raise ValueError("nonzero tail padding")
-    packed >>= padding
-    symbols = []
     mask = (1 << width) - 1
-    for _ in range(residues):
-        index = packed & mask
-        if index >= len(alphabet):
-            raise ValueError("unused protein residue code")
-        symbols.append(alphabet[index])
-        packed >>= width
-    if packed:
-        raise ValueError("unexpected nonzero sequence prefix")
-    sequence = "".join(reversed(symbols))
+    carry = available = 0
+    symbols = []
+    for byte in data[HEADER:]:
+        carry = (carry << 8) | byte
+        available += 8
+        while available >= width and len(symbols) < residues:
+            available -= width
+            index = (carry >> available) & mask
+            if index >= len(alphabet):
+                raise ValueError("unused protein residue code")
+            symbols.append(alphabet[index])
+            carry &= (1 << available) - 1
+    if len(symbols) != residues or carry:
+        raise ValueError("nonzero tail padding or unexpected residual bits")
+    sequence = "".join(symbols)
     if zlib.crc32(sequence.encode("ascii")) != int.from_bytes(data[9:13], "big"):
         raise ValueError("sequence CRC32 mismatch")
     return kind, sequence
