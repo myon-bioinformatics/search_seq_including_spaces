@@ -58,7 +58,8 @@ matters for the oriented dihedral phase and force; stiffnesses are nonnegative:
 - Angle: `E = k*(theta - theta0)^2/2`, angles in radians for calculation;
   its two bonds `0-1` and `1-2` must be listed explicitly.
 - Proper torsion: `E = k*(1 + cos(n*phi - phase))`; consecutive
-  bonds `0-1`, `1-2`, `2-3` must be listed explicitly.
+  bonds `0-1`, `1-2`, `2-3` must be listed explicitly. Multiple Fourier
+  terms on one quartet are allowed with distinct periodicity or phase.
 - Improper: `E = k*wrap(phi - phi0)^2/2` with `wrap` in
   `(-pi, pi]`. Atom at **index position 1** is central and must be
   bonded to the other three specified sites. Improper phase depends on
