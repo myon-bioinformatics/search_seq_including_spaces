@@ -333,6 +333,6 @@ def vacuum_evaluate(structure, params, *, model=None):
             "boundary": "nonperiodic vacuum", "relative_permittivity": 1,
             "nonbonded": "full Coulomb + Lorentz-Berthelot 12-6 Lennard-Jones",
             "excluded": "1-2 and 1-3", "cutoff": None,
-            "limitations": "explicit angular terms only; no polarization, solvation, folding or MD",
+            "limitations": "angular parameters are explicit; no polarization, solvation, folding or MD",
         }, "visualization": graph,
     }
