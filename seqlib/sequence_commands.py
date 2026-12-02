@@ -19,6 +19,7 @@ from seqlib.sequence_preprocess import preprocess, export_records
 from seqlib.protein_ionization import ionization
 from seqlib.structure_tools import parse_structure, geometry, structure_graph
 from seqlib.vacuum_model import vacuum_evaluate
+from seqlib.vacuum_validation import verify_vacuum_structure
 from seqlib.vacuum_reference import isolated_pair_reference, bracketed_pair_minimum
 from seqlib.acquisition import Client
 from seqlib.jev_adapter import JevClassifier
@@ -414,6 +415,10 @@ def add_commands(groups):
     vacuum.add_argument('--input-format', choices=('pdb', 'cif'), default='cif')
     vacuum.add_argument('--parameters', required=True, help='vacuum-forcefield/1 JSON (charges, LJ and bonds)')
     vacuum.add_argument('--model', help='coordinate model ID; required when multiple models are present')
+    vacuum.add_argument('--verify-gradient', action='store_true',
+                        help='verify every Cartesian gradient via central differences')
+    vacuum.add_argument('--gradient-step-nm', type=float, default=1e-6,
+                        help='finite-difference step in nm (requires --verify-gradient)')
     vacuum.set_defaults(handler=run_vacuum)
     pair_ref = groups.add_parser(
         'pair-reference',
@@ -506,7 +511,17 @@ def run_vacuum(args):
         raise ValueError('parameter JSON exceeds 1 Mi characters')
     params = strict_json(text)
     structure = parse_structure(source, format=args.input_format, max_atoms=20000)
-    return dump(vacuum_evaluate(structure, params, model=args.model)), 0
+    result = vacuum_evaluate(structure, params, model=args.model)
+    if not args.verify_gradient:
+        if args.gradient_step_nm != 1e-6:
+            raise ValueError('--gradient-step-nm requires --verify-gradient')
+        return dump(result), 0
+    check = verify_vacuum_structure(structure, params, model=args.model,
+                                    step_nm=args.gradient_step_nm)
+    return dump({"schema": "vacuum-validated-evaluation/1",
+                 "evaluation": result, "gradient_validation": check}), (
+        0 if check["passed"] else 2
+    )
 
 
 def run_pair_reference(args):
