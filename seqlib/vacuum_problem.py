@@ -81,15 +81,25 @@ class VacuumProblem:
         return report
 
     def objective(self, coordinates_nm):
-        """PythDRagoras contract: (energy kJ/mol, flat dE/dx in kJ/mol/nm)."""
-        report = self.evaluate_at(coordinates_nm)
-        force = report["forces_kj_mol_nm"]
-        if len(force) != len(self._indices) or any(len(row) != 3 for row in force):
+        """PythDRagoras energy/gradient without full report/plot data allocation."""
+        coords = self._coordinates(coordinates_nm)
+        if coords == self.initial_coordinates_nm:
+            report = self._initial
+            energy = report["energy_kj_mol"]["total"]
+            forces = report["forces_kj_mol_nm"]
+        else:
+            xyz = tuple(tuple(coords[k:k+3]) for k in range(0, len(coords), 3))
+            charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
+            terms, forces, _pair_count = _evaluate_interactions(
+                xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+            )
+            energy = math.fsum(terms.values())
+        if len(forces) != len(self._indices) or any(len(row) != 3 for row in forces):
             raise ValueError("SSIS force vectors do not match coordinates")
-        gradient = [-v for row in force for v in row]
+        gradient = [-v for row in forces for v in row]
         if any(type(v) not in (float, int) or not math.isfinite(v) for v in gradient):
             raise ValueError("SSIS produced a nonfinite gradient")
-        return report["energy_kj_mol"]["total"], gradient
+        return energy, gradient
 
 
 def prepare_vacuum(structure, parameters, *, model=None):
