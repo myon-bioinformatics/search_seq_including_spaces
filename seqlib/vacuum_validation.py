@@ -106,3 +106,70 @@ def verify_vacuum_structure(structure, parameters, *, model=None, coordinates_nm
     problem = prepare_vacuum(structure, parameters, model=model)
     return verify_vacuum_gradient(problem, coordinates_nm, step_nm=step_nm,
                                   abs_tol=abs_tol, rel_tol=rel_tol, indices=indices)
+
+
+def multibody_radial_reference(structure, parameters, *, model=None):
+    """Independent scalar-radial oracle for an N-atom vacuum model.
+
+    Sum *independent* closed-form two-site Coulomb/LJ interactions, along
+    with harmonic bonds, for arbitrary atom counts and 1-2/1-3 exclusions.
+    Angle/torsion/improper terms are rejected rather than silently ignored:
+    those terms are verified with verify_vacuum_structure() instead.
+    This is validation-only, not a second production force-field solver.
+    """
+    from itertools import combinations
+    from .vacuum_model import _prepare_model
+    from .vacuum_reference import isolated_pair_reference
+    (selected, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions,
+     scales, angular) = _prepare_model(structure, parameters, model=model)
+    if any(angular):
+        raise ValueError("radial reference requires no angular terms")
+    n = len(atoms)
+    forces = [[0.0, 0.0, 0.0] for _ in range(n)]
+    energies = {"bond": 0.0, "coulomb": 0.0, "lennard_jones": 0.0}
+    def pair_geometry(i, j):
+        displacement = tuple(x-y for x, y in zip(xyz[i], xyz[j]))
+        r = math.sqrt(math.fsum(x*x for x in displacement))
+        if r < 1e-6:
+            raise ValueError("overlapping radial reference pair")
+        return displacement, r
+    def apply_pair_force(i, j, delta, radius, radial_derivative):
+        for axis, component in enumerate(delta):
+            change = -radial_derivative*component/radius
+            forces[i][axis] += change
+            forces[j][axis] -= change
+    for (i, j), (r0, stiffness) in sorted(bonds.items()):
+        delta, radius = pair_geometry(i, j)
+        stretch = radius-r0
+        energies["bond"] += 0.5*stiffness*stretch**2
+        apply_pair_force(i, j, delta, radius, stiffness*stretch)
+    pairs = 0
+    for i, j in combinations(range(n), 2):
+        if (i, j) in exclusions:
+            continue
+        delta, radius = pair_geometry(i, j)
+        cscale, lscale = scales.get((i, j), (1.0, 1.0))
+        site_pair = [
+            {"charge_e": charges[k], "sigma_nm": sigmas[k],
+             "epsilon_kj_mol": epsilons[k]} for k in (i, j)
+        ]
+        reference = isolated_pair_reference(radius, site_pair,
+                                            coulomb_scale=cscale, lj_scale=lscale)
+        energies["coulomb"] += reference["energy_kj_mol"]["coulomb"]
+        energies["lennard_jones"] += reference["energy_kj_mol"]["lennard_jones"]
+        apply_pair_force(i, j, delta, radius,
+                         reference["denergy_dr_kj_mol_nm"])
+        pairs += 1
+    total = math.fsum(energies.values())
+    if not math.isfinite(total) or not all(math.isfinite(v)
+                                          for row in forces for v in row):
+        raise ValueError("nonfinite radial reference")
+    return {
+        "schema": "vacuum-multibody-radial-reference/1",
+        "model": selected,
+        "atom_count": n,
+        "nonbonded_pair_count": pairs,
+        "excluded_pair_count": len(exclusions),
+        "energy_kj_mol": {**energies, "total": total},
+        "forces_kj_mol_nm": forces,
+    }
