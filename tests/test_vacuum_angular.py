@@ -7,6 +7,7 @@ import unittest
 from seqlib.structure_tools import Atom
 from seqlib.vacuum_model import vacuum_evaluate
 from seqlib.vacuum_problem import prepare_vacuum
+from seqlib.vacuum_validation import verify_vacuum_gradient
 
 
 def fixture():
@@ -26,14 +27,6 @@ def fixture():
     return structure, parameters
 
 
-def numeric_force(problem, coords, atom, axis, h=1e-6):
-    plus, minus = list(coords), list(coords)
-    plus[3*atom+axis] += h
-    minus[3*atom+axis] -= h
-    return -(problem.evaluate_at(plus)["energy_kj_mol"]["total"]
-             - problem.evaluate_at(minus)["energy_kj_mol"]["total"])/(2*h)
-
-
 class AngularForces(unittest.TestCase):
     def _validate_term(self, key, spec):
         structure, params = fixture()
@@ -45,12 +38,9 @@ class AngularForces(unittest.TestCase):
         self.assertEqual(initial, problem.initial_report)
         self.assertGreaterEqual(initial["energy_kj_mol"][key[:-1] if key == "angles" else
                                                    "torsion" if key == "torsions" else "improper"], 0)
-        for atom in range(4):
-            for axis in range(3):
-                force = initial["forces_kj_mol_nm"][atom][axis]
-                expected = numeric_force(problem, coords, atom, axis)
-                with self.subTest(term=key, atom=atom, axis=axis):
-                    self.assertAlmostEqual(force, expected, delta=2e-4)
+        verification = verify_vacuum_gradient(problem, coords)
+        self.assertTrue(verification["passed"], verification)
+        self.assertEqual(verification["coordinates_checked"], 12)
         for axis in range(3):
             self.assertAlmostEqual(sum(row[axis] for row in initial["forces_kj_mol_nm"]),
                                    0, delta=2e-10)
