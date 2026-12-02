@@ -36,6 +36,43 @@ Bond entries have fields:
 ~~~json
 {"atoms": [0, 1], "r0_nm": 0.15, "k_kj_mol_nm2": 1000}
 ~~~
+Explicit harmonic angles, periodic proper torsions and harmonic impropers
+are also supported in the same forcefield. Indices are zero-based, order
+matters for the oriented dihedral phase and force; stiffnesses are nonnegative:
+
+~~~json
+{
+  "angles": [
+    {"atoms": [0, 1, 2], "theta0_deg": 110.0, "k_kj_mol_rad2": 280.0}
+  ],
+  "torsions": [
+    {"atoms": [0, 1, 2, 3], "periodicity": 3, "phase_deg": 25.0,
+     "k_kj_mol": 4.0}
+  ],
+  "impropers": [
+    {"atoms": [0, 1, 2, 3], "phi0_deg": 0.0, "k_kj_mol_rad2": 15.0}
+  ]
+}
+~~~
+
+- Angle: `E = k*(theta - theta0)^2/2`, angles in radians for calculation;
+  its two bonds `0-1` and `1-2` must be listed explicitly.
+- Proper torsion: `E = k*(1 + cos(n*phi - phase))`; consecutive
+  bonds `0-1`, `1-2`, `2-3` must be listed explicitly.
+- Improper: `E = k*wrap(phi - phi0)^2/2` with `wrap` in
+  `(-pi, pi]`. Atom at **index position 1** is central and must be
+  bonded to the other three specified sites. Improper phase depends on
+  the **given atom order**, not merely their set.
+- For torsions, the oriented angle is computed using
+  `a = r0-r1, b = r2-r1, c = r2-r3`,
+  `n1 = a × b, n2 = b × c`, and
+  `phi = atan2((n1 × n2) · b / |b|, n1 · n2)`.
+  This sign convention must be respected when importing force-field phases.
+- Overlapping, collinear angle/torsion planes, duplicated terms, invalid
+  connectivity or parameters, and improper cusp angles are rejected.
+  Inputs must carry **explicit** chemically justified parameters; this
+  implementation does not infer atom types or parameters from the sequence.
+
 Optional scales for non-excluded atom pairs are:
 ~~~json
 {"atoms": [0, 3], "coulomb": 0.5, "lj": 0.5}
@@ -99,13 +136,13 @@ on fixed synthetic inputs, verifies identical results, and emits
 `python -S scripts/benchmark_vacuum_compiled.py --atoms 32 --iterations 40`.
 Run on the same interpreter and runner to evaluate actual speed; there is
 no asserted timing threshold or inferred speedup from passing tests.
-Angle/torsion forces and force-field quality validation remain future work.
+Angle/torsion/improper analytic forces are implemented; independent force-field\nquality validation and general parameterization remain future work.
 
 ## Scope and precision
 
 Nonperiodic vacuum, relative permittivity 1, fixed-point-charge Coulomb
 (no cutoff) plus Lorentz-Berthelot 12-6 Lennard-Jones and harmonic bond
-length energies. Nonbonded 1-2/1-3 pairs are excluded, other pairs use
+length, angle, periodic proper torsion and harmonic improper energies.\nNonbonded 1-2/1-3 pairs are excluded, other pairs use
 explicit scales or 1.0 by default. At most 256 atoms, O(N²).
 No periodic boundary, solvation, polarization, angle/torsion/improper terms,
 integrator, minimizer, or quantum treatment. This is a **single-point**
