@@ -1,6 +1,6 @@
 [
   {"source": "ssis.py", "cli": [[]]},
-  {"source": "sequence_service.py", "cli": [[]]},
+  {"source": "seqlib/sequence_service.py", "cli": [[]]},
   {"source": "seqlib/sequence_records.py"},
   {"source": "seqlib/sequence_readers.py"},
   {"source": "seqlib/sequence_matcher.py"},

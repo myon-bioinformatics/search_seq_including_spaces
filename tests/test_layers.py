@@ -1,6 +1,6 @@
-"""Import-direction and no-dependency guard for the protein package.
+"""Import-direction and no-dependency guard for the seqlib.protein package.
 
-Every module under protein/ (subpackages included) must be registered in
+Every module under seqlib/protein/ (subpackages included) must be registered in
 LAYERS by its dotted name relative to the package ("parse", "sub.mod"; a
 subpackage's __init__.py is "sub", the package root is "__init__"). A module
 may import only the standard library and package modules in a lower layer
@@ -11,7 +11,7 @@ I/O or print at import time.
 import ast, pathlib, subprocess, sys, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "protein"
+PACKAGE = ROOT / "seqlib" / "protein"
 ROOT_INIT = "__init__"
 
 # Lower number = lower layer. Modules not written yet are listed so the
@@ -170,8 +170,8 @@ def collect_imports(tree, name):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 dotted = alias.name.split(".")
-                if dotted[0] == "protein":
-                    internal.add(_name_from_parts(dotted[1:]))
+                if dotted[:2] == ["seqlib", "protein"]:
+                    internal.add(_name_from_parts(dotted[2:]))
                 else:
                     external.add(dotted[0])
         elif isinstance(node, ast.ImportFrom):
@@ -185,10 +185,10 @@ def collect_imports(tree, name):
                     base = base + node.module.split(".")
             else:
                 dotted = (node.module or "").split(".")
-                if dotted[0] != "protein":
+                if dotted[:2] != ["seqlib", "protein"]:
                     external.add(dotted[0])
                     continue
-                base = dotted[1:]
+                base = dotted[2:]
             internal.update(_resolve(base, a.name) for a in node.names)
     return external, internal
 
@@ -273,7 +273,7 @@ class TestCommandLineEntryPoint(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom):
                 self.assertEqual(node.level, 0, "ssis.py uses a relative import")
                 imported.add(node.module.split(".")[0])
-        project_modules = {"protein", "seqlib"}
+        project_modules = {"seqlib"}
         third_party = {m for m in imported
                        if m not in project_modules and m not in sys.stdlib_module_names}
         self.assertEqual(third_party, set())
@@ -287,7 +287,7 @@ class TestCommandLineEntryPoint(unittest.TestCase):
 
 class TestRuntimeWithoutSitePackages(unittest.TestCase):
     def test_imports_cleanly_with_site_disabled(self):
-        modules = ", ".join(f"protein.{m}" for m in package_modules() if m != ROOT_INIT)
+        modules = ", ".join(f"seqlib.protein.{m}" for m in package_modules() if m != ROOT_INIT)
         code = (
             "import sys\n"
             "assert not any(p.endswith(('site-packages', 'dist-packages')) for p in sys.path), sys.path\n"

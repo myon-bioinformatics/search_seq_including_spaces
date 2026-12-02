@@ -1,11 +1,11 @@
 import json, math, pathlib, random, unittest
 from collections import Counter; from fractions import Fraction
 
-from protein import residues as R
-from protein.features import (entropy_values, protein_features, protein_profiles,
-                              window_values)
-from protein.parse import SequenceError, prepare, read_fasta
-from protein.provenance import EVIDENCE_CLASSES, FIELD_CLASSES, ROW_KEYS
+from seqlib.protein import residues as R
+from seqlib.protein.features import (entropy_values, protein_features, protein_profiles,
+                                     window_values)
+from seqlib.protein.parse import SequenceError, prepare, read_fasta
+from seqlib.protein.provenance import EVIDENCE_CLASSES, FIELD_CLASSES, ROW_KEYS
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 # UniProt P00698 residues 1-18 (signal peptide); precursor = this + mature fixture.

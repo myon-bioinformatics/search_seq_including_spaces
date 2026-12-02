@@ -50,7 +50,7 @@ replace `../xprobe/xprobe.py` with that checkout's path. They use Python's
 standard library and work with `python -S`.
 
 ```sh
-python -S ../xprobe/xprobe.py --symbols . --include seqlib/sequence_readers.py --include seqlib/structured_readers.py --include 'protein/*.py' --symbol-pattern 'read_*' --symbol-pattern '*validate*' --brief
+python -S ../xprobe/xprobe.py --symbols . --include seqlib/sequence_readers.py --include seqlib/structured_readers.py --include 'seqlib/protein/*.py' --symbol-pattern 'read_*' --symbol-pattern '*validate*' --brief
 python -S ../xprobe/xprobe.py --discover --root . --include '*.yml' --include '*.toml' --include-hidden --brief
 ```
 
