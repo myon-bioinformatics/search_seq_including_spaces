@@ -58,6 +58,38 @@ figure = graph_figure(view["nodes"], view["edges"], view["values"],
                       title="Vacuum coordinates (angstrom)")
 ~~~
 
+## Optimization-facing prepared problem (stdlib-only)
+
+`seqlib.vacuum_problem.prepare_vacuum()` validates and snapshots the selected
+model and explicit force-field parameters, then exposes conversions between
+Angstrom display coordinates and flat nanometer optimization coordinates.
+Aoi no longer needs to own these chemical units or the sign conversion from
+forces to energy gradients:
+
+~~~python
+from seqlib.vacuum_problem import prepare_vacuum
+
+problem = prepare_vacuum(structure, parameters, model="1")
+initial_energy = problem.initial_report["energy_kj_mol"]["total"]
+x0_nm = problem.initial_coordinates_nm
+energy, gradient = problem.objective(x0_nm)
+report = problem.evaluate_at(x0_nm)
+positions_angstrom = problem.positions_angstrom(x0_nm)
+~~~
+
+The objective is a callable `(flat coordinates nm) -> (energy kJ/mol,
+flat gradient kJ/(mol nm))` suitable for PythDRagoras
+`minimize_gradient()`. It does **not** perform optimization itself.
+Snapshots isolate a run from later caller mutations; invalid coordinate
+counts, booleans, NaN, infinity and overlapping atoms are rejected.
+`vacuum_evaluate()` remains the canonical chemical calculation and the
+existing `vacuum-evaluation/1` result contract remains unchanged.
+
+This first step intentionally reuses the existing evaluator for every trial:
+it does **not** yet cache evaluated pair topology or claim a speedup.
+Prepared immutable force-field compilation and angle/torsion forces can
+follow only after independent numerical and benchmark regression checks.
+
 ## Scope and precision
 
 Nonperiodic vacuum, relative permittivity 1, fixed-point-charge Coulomb
