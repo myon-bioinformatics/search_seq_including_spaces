@@ -1,14 +1,13 @@
 """Optimization-ready SSIS vacuum problem; numerical minimization stays external.
 
-The evaluator is always the canonical vacuum_model.vacuum_evaluate. This
-adapter owns chemical units, structure reconstruction and force signs, not an
-optimizer or a second force-field implementation.
+The initial evaluator and repeated trial evaluations use the same canonical
+vacuum_model force kernel. The compiled topology avoids repeated force-field
+validation without introducing a second solver or optimizer.
 """
 from copy import deepcopy
-from dataclasses import replace
 import math
 
-from .vacuum_model import vacuum_evaluate
+from .vacuum_model import _evaluate_interactions, _prepare_model, vacuum_evaluate
 
 
 class VacuumProblem:
@@ -26,6 +25,14 @@ class VacuumProblem:
         initial = vacuum_evaluate(self._structure, self._parameters, model=model)
         self._initial = initial
         self.model = initial["model"]
+        # Parse and validate topology once per prepared problem, never per step.
+        # Both routes share vacuum_model's canonical validation and math kernel.
+        (_model, _atoms, _xyz, charges, sigmas, epsilons,
+         bonds, exclusions, scales) = _prepare_model(
+            self._structure, self._parameters, model=self.model
+        )
+        self._terms = (tuple(charges), tuple(sigmas), tuple(epsilons),
+                       bonds, frozenset(exclusions), scales)
         self._indices = tuple(i for i, atom in enumerate(self._structure["atoms"])
                               if atom.model == self.model)
         self.initial_coordinates_nm = tuple(
@@ -57,14 +64,21 @@ class VacuumProblem:
                 for k in range(len(self._indices))}
 
     def evaluate_at(self, coordinates_nm):
-        """Evaluate the canonical SSIS model without mutating source inputs."""
+        """Evaluate prevalidated interactions without reparsing the forcefield."""
         coords = self._coordinates(coordinates_nm)
-        atoms = list(self._structure["atoms"])
-        for k, index in enumerate(self._indices):
-            x, y, z = (10 * v for v in coords[3*k:3*k+3])
-            atoms[index] = replace(atoms[index], x=x, y=y, z=z)
-        return vacuum_evaluate({**self._structure, "atoms": atoms},
-                               self._parameters, model=self.model)
+        if coords == self.initial_coordinates_nm:
+            return deepcopy(self._initial)
+        xyz = tuple(tuple(coords[k:k+3]) for k in range(0, len(coords), 3))
+        charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
+        energies, forces, pair_count = _evaluate_interactions(
+            xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+        )
+        report = deepcopy(self._initial)
+        report["energy_kj_mol"] = {**energies, "total": math.fsum(energies.values())}
+        report["forces_kj_mol_nm"] = forces
+        report["nonbonded_pair_count"] = pair_count
+        report["visualization"]["positions"] = self.positions_angstrom(coords)
+        return report
 
     def objective(self, coordinates_nm):
         """PythDRagoras contract: (energy kJ/mol, flat dE/dx in kJ/mol/nm)."""
