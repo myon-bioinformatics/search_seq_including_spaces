@@ -20,7 +20,8 @@ from seqlib.protein_ionization import ionization
 from seqlib.structure_tools import parse_structure, geometry, structure_graph
 from seqlib.vacuum_model import vacuum_evaluate
 from seqlib.vacuum_validation import verify_vacuum_structure
-from seqlib.vacuum_reference import isolated_pair_reference, bracketed_pair_minimum
+from seqlib.vacuum_reference import (isolated_pair_reference, bracketed_pair_minimum,
+                                     isolated_pair_energy_bounds)
 from seqlib.acquisition import Client
 from seqlib.jev_adapter import JevClassifier
 from seqlib.sequence_router import route_item
@@ -426,7 +427,10 @@ def add_commands(groups):
     )
     pair_ref.add_argument('--parameters', required=True,
                           help='vacuum-forcefield/1 JSON containing exactly two unbonded sites')
-    pair_ref.add_argument('--distance-nm', required=True, type=float)
+    pair_target = pair_ref.add_mutually_exclusive_group(required=True)
+    pair_target.add_argument('--distance-nm', type=float)
+    pair_target.add_argument('--energy-range-nm', nargs=2, type=float, metavar=('LOW', 'HIGH'),
+                             help='analytic energy envelope over a closed distance interval')
     pair_ref.add_argument('--bracket-nm', nargs=2, type=float, metavar=('LOW', 'HIGH'),
                           help='optional explicit radial minimum bracket, nm')
     pair_ref.set_defaults(handler=run_pair_reference)
@@ -550,6 +554,11 @@ def run_pair_reference(args):
             raise ValueError('pair scale must identify atom indices 0 and 1')
         cscale, lscale = spec.get('coulomb'), spec.get('lj')
     sites = params.get('sites')
+    if args.energy_range_nm is not None:
+        if args.bracket_nm is not None:
+            raise ValueError('--bracket-nm requires --distance-nm')
+        return dump(isolated_pair_energy_bounds(
+            sites, *args.energy_range_nm, coulomb_scale=cscale, lj_scale=lscale)), 0
     report = isolated_pair_reference(args.distance_nm, sites, coulomb_scale=cscale,
                                      lj_scale=lscale)
     if args.bracket_nm is not None:
