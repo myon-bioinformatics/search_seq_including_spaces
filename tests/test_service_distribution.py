@@ -30,7 +30,7 @@ class ServiceDistributionTests(unittest.TestCase):
                     else:
                         output.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(item, output / item.name)
-            run = subprocess.run([sys.executable, '-S', str(target / 'sequence_service.py'), '--help'],
+            run = subprocess.run([sys.executable, '-S', str(target / 'seqlib' / 'sequence_service.py'), '--help'],
                                  cwd=target, capture_output=True, text=True, timeout=20)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn('http', run.stdout)
@@ -41,8 +41,8 @@ class ServiceDistributionTests(unittest.TestCase):
         # Keep the existing helper package coverage without freezing the module count.
         self.assertGreaterEqual(len(modules), 22)
         self.assertIn('vacuum_model', modules)
-        self.assertEqual({path.name for path in ROOT.glob('*.py')},
-                         {'ssis.py', 'sequence_service.py'})
+        self.assertIn('sequence_service', modules)
+        self.assertEqual({path.name for path in ROOT.glob('*.py')}, {'ssis.py'})
         code = 'import importlib\n' + '\n'.join(
             'importlib.import_module(' + repr('seqlib.' + name) + ')'
             for name in modules)

@@ -10,7 +10,7 @@ values are of the residue string only (upper case, no header, no line breaks).
 | `P37840_bom.fasta` | byte-for-byte copy of `P37840.fasta` with a UTF-8 byte order mark (EF BB BF) prepended | same as `P37840.fasta` | 140 | same as `P37840.fasta` |
 
 Molecular-weight cross-check against UniProt sequence masses (sum of the
-average residue masses in `protein/residues.py` plus one water, rounded
+average residue masses in `seqlib/protein/residues.py` plus one water, rounded
 to 1 Da):
 
 - Automated: P37840 gives 14,460 Da, equal to UniProt

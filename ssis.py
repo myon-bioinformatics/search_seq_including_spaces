@@ -12,7 +12,7 @@
                                [--width 60]
 
 FILE may be "-" for standard input. Each subcommand only parses arguments,
-calls one function of the protein package and writes the result; the
+calls one function of the seqlib.protein package and writes the result; the
 analysis itself lives in the package. Exit codes: 0 = ok, 2 = input error
 (unreadable file, invalid sequence, bad option).
 
@@ -28,10 +28,10 @@ from seqlib.comparison import (ALPHABETS, AMBIGUITY_POLICIES as COMPARE_AMBIGUIT
                         sliding_identity)
 from seqlib.result_summary import summarize_windows
 from seqlib.sequence_commands import add_commands, dump
-from protein.features import AMBIGUITY_POLICIES, protein_features, protein_profiles
-from protein.parse import SequenceError, prepare, read_fasta
-from protein.search_seq_including_spaces_render import MIN_WIDTH, render_ascii
-from protein.roi import DEFAULT_THRESHOLDS, regions_of_interest
+from seqlib.protein.features import AMBIGUITY_POLICIES, protein_features, protein_profiles
+from seqlib.protein.parse import SequenceError, prepare, read_fasta
+from seqlib.protein.search_seq_including_spaces_render import MIN_WIDTH, render_ascii
+from seqlib.protein.roi import DEFAULT_THRESHOLDS, regions_of_interest
 
 EXIT_OK = 0
 EXIT_INPUT_ERROR = 2

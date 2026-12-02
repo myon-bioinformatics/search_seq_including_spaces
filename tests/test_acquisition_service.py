@@ -2,7 +2,7 @@ import gzip, io, json, unittest
 from unittest.mock import patch; from urllib.error import HTTPError
 
 from seqlib.acquisition import Client, FetchError, parse_pubmed, urllib_transport
-from sequence_service import McpSession, call_tool, serve_stdio, TOOLS
+from seqlib.sequence_service import McpSession, call_tool, serve_stdio, TOOLS
 
 PUBMED='''<?xml version="1.0"?><!DOCTYPE PubmedArticleSet SYSTEM "https://example.invalid/pubmed.dtd"><PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID><Article><ArticleTitle>A <i>nested</i> title</ArticleTitle><Abstract><AbstractText Label="RESULTS">Some <b>evidence</b>.</AbstractText></Abstract></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType="doi">10.0/example</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>'''
 
@@ -95,7 +95,7 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError): call_tool('match',args)
         with self.assertRaises(ValueError): call_tool('protein_ionization',{'text':'AC','ph':float('nan')})
         with self.assertRaises(ValueError): call_tool('rna_fold',{'text':'A'*301})
-        with patch('sequence_service.MAX_RESPONSE',20):
+        with patch('seqlib.sequence_service.MAX_RESPONSE',20):
             with self.assertRaises(ValueError): call_tool('nucleotide_features',{'text':'ACGT'})
 
     def test_stdio_bad_json_does_not_stop_following_ping(self):
@@ -105,14 +105,14 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(rows[0]['error']['code'],-32700)
         self.assertEqual(rows[1]['result'],{})
         source=io.BytesIO(b'x'*50+b'\n');output=io.BytesIO()
-        with patch('sequence_service.MAX_REQUEST',10): serve_stdio(source,output)
+        with patch('seqlib.sequence_service.MAX_REQUEST',10): serve_stdio(source,output)
         self.assertEqual(len(output.getvalue().splitlines()),1)
 
     def test_http_actual_request_boundary(self):
         from http.client import HTTPConnection
         from http.server import HTTPServer
         import threading
-        from sequence_service import Handler
+        from seqlib.sequence_service import Handler
         server=HTTPServer(('127.0.0.1',0),Handler)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:

@@ -5,7 +5,7 @@ import sys
 import unittest
 
 from seqlib.transcript_regions import transcript_regions
-from sequence_service import call_tool
+from seqlib.sequence_service import call_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 UTRS = ROOT / 'tests' / 'fixtures' / 'lin-utr.fa'
