@@ -96,6 +96,62 @@ figure = graph_figure(view["nodes"], view["edges"], view["values"],
                       title="Vacuum coordinates (angstrom)")
 ~~~
 
+## Reusable isolated two-site analytic reference
+
+Use `seqlib.vacuum_reference.isolated_pair_reference()` as an **independent
+closed-form oracle** for an unbonded pair. The oracle accepts exactly two
+site records with `charge_e`, `sigma_nm`, and `epsilon_kj_mol`; it does not
+parse a PDB, invoke the production force kernel, or infer molecular topology.
+
+~~~python
+from seqlib.vacuum_reference import (
+    isolated_pair_reference, bracketed_pair_minimum,
+)
+
+two_sites = [
+    {"charge_e": 0.05, "sigma_nm": 0.3, "epsilon_kj_mol": 0.2},
+    {"charge_e": -0.05, "sigma_nm": 0.3, "epsilon_kj_mol": 0.2},
+]
+reference = isolated_pair_reference(1.0, two_sites)
+# reference["energy_kj_mol"] -> coulomb, lennard_jones, total
+# reference["denergy_dr_kj_mol_nm"] -> independent analytic dE/dr
+minimum_nm = bracketed_pair_minimum(two_sites, 0.30, 0.40)
+~~~
+
+The radial derivative is that of
+`E(r) = C*q0*q1/r + 4*epsilon*((sigma/r)^12 - (sigma/r)^6)`,
+with the optional `coulomb_scale` and `lj_scale` each in [0,1].
+`C=138.935458` is the common physical Coulomb constant, while the oracle
+uses a **separate scalar derivation**, not the Cartesian SSIS evaluator.
+For sites on the x-axis at `x0 < x1`, the first atom's x-force equals
+`dE/dr`, the second's is its negative. Distances are nm; energies are
+kJ/mol, and derivatives are kJ/(mol nm).
+
+The bounded bracket helper bisects the independent analytic derivative;
+it **requires** the user-provided lower derivative to be negative and the
+upper derivative positive. It does not discover minima, replace
+PythDRagoras, or validate the forcefield chemically.
+
+From a checkout, the CLI uses the same reference, without installing
+third-party packages:
+
+~~~sh
+python -S ssis.py pair-reference --distance-nm 1.0 --parameters forcefield.json
+python -S ssis.py pair-reference --distance-nm 1.0 --parameters forcefield.json --bracket-nm 0.3 0.4
+~~~
+
+The CLI accepts `vacuum-forcefield/1` JSON containing **exactly two sites
+and no bonds/angles/torsions/impropers**. It honors at most one explicit
+`pair_scales` entry for atom indices 0 and 1; an isolated pair is never
+silently derived from a bonded or excluded model. Inputs are bounded,
+NaN/Inf and invalid scales are rejected, and no evidence receipt is
+fabricated.
+
+This is now the canonical home of Aoi C004's former inline
+`analytic_pair()` and `equilibrium_nm()` helpers. Aoi calls these
+published functions for comparison but retains orchestration and
+OnTautoLogy evidence checks.
+
 ## Optimization-facing prepared problem (stdlib-only)
 
 `seqlib.vacuum_problem.prepare_vacuum()` validates and snapshots the selected
@@ -148,11 +204,11 @@ Nonperiodic vacuum, relative permittivity 1, fixed-point-charge Coulomb
 (no cutoff) plus Lorentz-Berthelot 12-6 Lennard-Jones and harmonic bond
 length, angle, periodic proper torsion and harmonic improper energies.\nNonbonded 1-2/1-3 pairs are excluded, other pairs use
 explicit scales or 1.0 by default. At most 256 atoms, O(N²).
-No periodic boundary, solvation, polarization, angle/torsion/improper terms,
+No periodic boundary, solvation, polarization, automatic parameterization,
 integrator, minimizer, or quantum treatment. This is a **single-point**
 approximation, not a validated folding/MD/ab-initio workflow.
 
-Next: chemically valid angle/torsion and 1-4 parameters; Aoi for numerical
-optimization and convergence checking; OnTautoLogy for the parameter
+Next: independent chemical validation of angle/torsion and 1-4 parameters;
+Aoi for numerical optimization and convergence checking; OnTautoLogy for the parameter
 provenance, assumptions and evidence relations; DRAgoWing for 3D rendering.
 The maths/visualization engines should not be duplicated inside SSIS.
