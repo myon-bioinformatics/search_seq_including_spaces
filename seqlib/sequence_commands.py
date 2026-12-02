@@ -19,6 +19,7 @@ from seqlib.sequence_preprocess import preprocess, export_records
 from seqlib.protein_ionization import ionization
 from seqlib.structure_tools import parse_structure, geometry, structure_graph
 from seqlib.vacuum_model import vacuum_evaluate
+from seqlib.vacuum_reference import isolated_pair_reference, bracketed_pair_minimum
 from seqlib.acquisition import Client
 from seqlib.jev_adapter import JevClassifier
 from seqlib.sequence_router import route_item
@@ -414,6 +415,16 @@ def add_commands(groups):
     vacuum.add_argument('--parameters', required=True, help='vacuum-forcefield/1 JSON (charges, LJ and bonds)')
     vacuum.add_argument('--model', help='coordinate model ID; required when multiple models are present')
     vacuum.set_defaults(handler=run_vacuum)
+    pair_ref = groups.add_parser(
+        'pair-reference',
+        help='independent isolated two-site Coulomb/LJ radial oracle (no structure)'
+    )
+    pair_ref.add_argument('--parameters', required=True,
+                          help='vacuum-forcefield/1 JSON containing exactly two unbonded sites')
+    pair_ref.add_argument('--distance-nm', required=True, type=float)
+    pair_ref.add_argument('--bracket-nm', nargs=2, type=float, metavar=('LOW', 'HIGH'),
+                          help='optional explicit radial minimum bracket, nm')
+    pair_ref.set_defaults(handler=run_pair_reference)
     fetch = groups.add_parser('fetch', help='explicit optional NCBI/RCSB acquisition (uses network)')
     fetch.add_argument('--operation', choices=('search', 'summary', 'records'), required=True)
     fetch.add_argument('--database', choices=('pubmed','nuccore','protein','structure'), default='pubmed')
@@ -496,6 +507,42 @@ def run_vacuum(args):
     params = strict_json(text)
     structure = parse_structure(source, format=args.input_format, max_atoms=20000)
     return dump(vacuum_evaluate(structure, params, model=args.model)), 0
+
+
+def run_pair_reference(args):
+    """Expose SSIS's independent two-site oracle without an experiment runner."""
+    with open(args.parameters, encoding='utf-8') as handle:
+        raw = handle.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError('parameter JSON exceeds 1 Mi characters')
+    params = strict_json(raw)
+    if type(params) is not dict or params.get('schema') != 'vacuum-forcefield/1':
+        raise ValueError('expected vacuum-forcefield/1 parameters')
+    # A bonded or angular forcefield is *not* an isolated-pair reference.
+    for name in ('bonds', 'angles', 'torsions', 'impropers'):
+        if params.get(name, []) != []:
+            raise ValueError('pair-reference requires isolated sites without ' + name)
+    raw_scales = params.get('pair_scales', [])
+    if type(raw_scales) is not list or len(raw_scales) > 1:
+        raise ValueError('pair-reference allows at most one pair scale')
+    cscale = lscale = 1.0
+    if raw_scales:
+        spec = raw_scales[0]
+        if (type(spec) is not dict or type(spec.get('atoms')) is not list or
+                len(spec['atoms']) != 2 or
+                any(type(v) is not int for v in spec['atoms']) or
+                sorted(spec['atoms']) != [0, 1]):
+            raise ValueError('pair scale must identify atom indices 0 and 1')
+        cscale, lscale = spec.get('coulomb'), spec.get('lj')
+    sites = params.get('sites')
+    report = isolated_pair_reference(args.distance_nm, sites, coulomb_scale=cscale,
+                                     lj_scale=lscale)
+    if args.bracket_nm is not None:
+        low, high = args.bracket_nm
+        report['minimum_distance_nm'] = bracketed_pair_minimum(
+            sites, low, high, coulomb_scale=cscale, lj_scale=lscale
+        )
+    return dump(report), 0
 
 
 def run_structure(args):
