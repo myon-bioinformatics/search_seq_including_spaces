@@ -152,6 +152,62 @@ This is now the canonical home of Aoi C004's former inline
 published functions for comparison but retains orchestration and
 OnTautoLogy evidence checks.
 
+## SSIS-owned general verification (2 atoms through multibody systems)
+
+The scientific verification implementation lives in SSIS, **not Aoi**.
+The same API checks two-atom Coulomb/LJ, multi-atom bonded and nonbonded
+models, and angular/torsion/improper force fields. It is independent of
+NagoyAction, DRAgoWing and OnTautoLogy.
+
+~~~python
+from seqlib.vacuum_validation import (
+    verify_vacuum_structure,
+    verify_vacuum_gradient,
+    multibody_radial_reference,
+)
+from seqlib.vacuum_problem import prepare_vacuum
+
+check = verify_vacuum_structure(structure, forcefield)
+assert check["passed"], check
+# Or, when many geometries share the same prepared forcefield:
+problem = prepare_vacuum(structure, forcefield)
+check = verify_vacuum_gradient(problem, indices=[0, 3, 7], step_nm=1e-6)
+~~~
+
+`verify_vacuum_structure()` uses **central finite differences** of the
+full SSIS report energy to test the fast optimizer-facing analytical
+gradients. It reports each selected coordinate's numerical/analytic slope,
+absolute error, threshold and pass/fail, and checks all coordinates by
+default (up to 768 components). The step and tolerances are explicit.
+Invalid, duplicate or out-of-range coordinate indices, singular
+perturbations and nonfinite results fail closed. A finite but incorrect
+gradient returns `passed=false`; it is not silently accepted.
+
+`multibody_radial_reference()` independently sums the scalar two-atom
+Coulomb/LJ reference over all nonexcluded pairs, plus explicit harmonic
+bonds. It handles multiple atom sites, 1-2/1-3 exclusions and pair scales;
+it **rejects angular terms** rather than pretending the radial-only oracle
+covers them. Use `verify_vacuum_structure()` for full angular force fields.
+Neither function estimates molecular structures or does numerical
+minimization.
+
+The ordinary `vacuum` CLI offers an optional gradient check without a
+separate test runner:
+
+~~~sh
+python -S ssis.py vacuum molecule.pdb --input-format pdb \
+  --parameters forcefield.json --verify-gradient
+~~~
+
+This wraps `vacuum-evaluation/1` and the verification report in
+`vacuum-validated-evaluation/1`. On a numerical mismatch the CLI returns
+exit code 2. Without `--verify-gradient`, the normal evaluation output
+remains unchanged.
+
+Aoi only exercises complete experimental pipelines and verifies evidence
+and rendered artifacts. It does not maintain its own two-atom/multi-atom
+force oracle, finite-difference formula or scientific tolerances.
+
 ## Optimization-facing prepared problem (stdlib-only)
 
 `seqlib.vacuum_problem.prepare_vacuum()` validates and snapshots the selected
