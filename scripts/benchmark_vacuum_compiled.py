@@ -32,7 +32,7 @@ def benchmark(n=32, iterations=40):
     problem = prepare_vacuum(structure, params)
     prepare_ms = (perf_counter() - start) * 1000
     initial = list(problem.initial_coordinates_nm)
-    baseline, optimized = [], []
+    baseline, optimized, objectives = [], [], []
     # Pre-build shifted input objects outside timing; measure just evaluation.
     inputs = []
     for i in range(iterations):
@@ -48,13 +48,22 @@ def benchmark(n=32, iterations=40):
         start = perf_counter()
         new = problem.evaluate_at(coords)
         optimized.append((perf_counter() - start)*1000)
+        start = perf_counter()
+        energy, gradient = problem.objective(coords)
+        objectives.append((perf_counter() - start)*1000)
+        if (energy != old["energy_kj_mol"]["total"] or
+                gradient != [-v for row in old["forces_kj_mol_nm"] for v in row]):
+            raise AssertionError("compiled objective changed canonical energy/forces")
         if old != new:
             raise AssertionError("compiled vacuum changed canonical energy/force report")
-    base_ms, prepared_ms = median(baseline), median(optimized)
+    base_ms, prepared_ms, obj_ms = median(baseline), median(optimized), median(objectives)
     return {"atoms": n, "iterations": iterations, "prepare_ms": prepare_ms,
-            "canonical_median_ms": base_ms, "prepared_median_ms": prepared_ms,
-            "speedup": base_ms / prepared_ms if prepared_ms > 0 else None,
-            "exact_reports_equal": True}
+            "canonical_report_median_ms": base_ms,
+            "prepared_report_median_ms": prepared_ms,
+            "prepared_objective_median_ms": obj_ms,
+            "report_speedup": base_ms / prepared_ms if prepared_ms > 0 else None,
+            "objective_speedup": base_ms / obj_ms if obj_ms > 0 else None,
+            "exact_reports_equal": True, "exact_gradients_equal": True}
 
 
 def main(argv=None):
