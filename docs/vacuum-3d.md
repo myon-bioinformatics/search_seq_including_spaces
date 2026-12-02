@@ -85,10 +85,21 @@ counts, booleans, NaN, infinity and overlapping atoms are rejected.
 `vacuum_evaluate()` remains the canonical chemical calculation and the
 existing `vacuum-evaluation/1` result contract remains unchanged.
 
-This first step intentionally reuses the existing evaluator for every trial:
-it does **not** yet cache evaluated pair topology or claim a speedup.
-Prepared immutable force-field compilation and angle/torsion forces can
-follow only after independent numerical and benchmark regression checks.
+Repeated evaluation now compiles validated atom sites, bond topology,
+nonbonded exclusions and explicit pair scaling **once per prepared problem**.
+Both `vacuum_evaluate()` and the compiled path call the same energy/force
+kernel. `objective()` avoids constructing a visualization/JSON-ready report
+during optimizer iterations; `evaluate_at()` provides that report when needed.
+No second physical solver, minimizer or new dependency was introduced.
+
+The `scripts/benchmark_vacuum_compiled.py` microbenchmark compares the
+canonical single-point route, prepared full reports and prepared gradients
+on fixed synthetic inputs, verifies identical results, and emits
+`prepare_ms` plus median times. Run:
+`python -S scripts/benchmark_vacuum_compiled.py --atoms 32 --iterations 40`.
+Run on the same interpreter and runner to evaluate actual speed; there is
+no asserted timing threshold or inferred speedup from passing tests.
+Angle/torsion forces and force-field quality validation remain future work.
 
 ## Scope and precision
 
