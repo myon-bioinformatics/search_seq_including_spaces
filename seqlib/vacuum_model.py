@@ -27,11 +27,11 @@ def _pair(raw, size, label):
     return tuple(sorted(raw))
 
 
-def vacuum_evaluate(structure, params, *, model=None):
-    """Return deterministic single-point energy, forces, and 3D graph payload.
+def _prepare_model(structure, params, *, model=None):
+    """Validate one model and compile parameters/topology for reuse.
 
-    Excludes 1-2 and 1-3 nonbonded pairs. All other pairs are included
-    unless explicitly scaled using pair_scales. No cutoff or PBC.
+    Returns the original atom objects and independent numeric/topology terms.
+    This is the one canonical validation path for both evaluation modes.
     """
     if not isinstance(params, dict) or params.get("schema") != "vacuum-forcefield/1":
         raise ValueError("expected vacuum-forcefield/1 parameters")
@@ -102,8 +102,16 @@ def vacuum_evaluate(structure, params, *, model=None):
         if c > 1 or v > 1:
             raise ValueError("pair scales must be within [0,1]")
         scales[pair] = (c, v)
+    return model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+
+
+def _evaluate_interactions(xyz, charges, sigmas, epsilons, bonds, exclusions, scales):
+    """Canonical Coulomb/LJ/bond energy and analytic force kernel.
+
+    All xyz are nm; all forces are kJ/(mol nm). Input topology is prevalidated.
+    """
     energies = {"bond": 0.0, "coulomb": 0.0, "lennard_jones": 0.0}
-    forces = [[0.0, 0.0, 0.0] for _ in atoms]
+    forces = [[0.0, 0.0, 0.0] for _ in xyz]
 
     def delta_distance(i, j):
         delta = [a - b for a, b in zip(xyz[i], xyz[j])]
@@ -124,7 +132,7 @@ def vacuum_evaluate(structure, params, *, model=None):
         energies["bond"] += 0.5*k*stretch*stretch
         add_force(i, j, delta, r, -k*stretch)
     pair_count = 0
-    for i, j in itertools.combinations(range(n), 2):
+    for i, j in itertools.combinations(range(len(xyz)), 2):
         if (i, j) in exclusions:
             continue
         delta, r = delta_distance(i, j)
@@ -142,6 +150,23 @@ def vacuum_evaluate(structure, params, *, model=None):
     total = math.fsum(energies.values())
     if not math.isfinite(total) or any(not math.isfinite(v) for xyz_f in forces for v in xyz_f):
         raise ValueError("nonfinite force or energy")
+    return energies, forces, pair_count
+
+
+def vacuum_evaluate(structure, params, *, model=None):
+    """Return deterministic single-point energy, forces, and 3D graph payload.
+
+    Excludes 1-2 and 1-3 nonbonded pairs. All other pairs are included
+    unless explicitly scaled using pair_scales. No cutoff or PBC.
+    """
+    model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales = (
+        _prepare_model(structure, params, model=model)
+    )
+    n = len(atoms)
+    energies, forces, pair_count = _evaluate_interactions(
+        xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+    )
+    total = math.fsum(energies.values())
     nodes = [f"a{i}" for i in range(n)]
     graph = {
         "nodes": nodes, "edges": [[nodes[i], nodes[j]] for i,j in sorted(bonds)],

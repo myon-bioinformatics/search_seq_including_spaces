@@ -1,0 +1,79 @@
+"""Measure canonical vs prepared SSIS vacuum evaluations, without new deps.
+
+python -S scripts/benchmark_vacuum_compiled.py --atoms 32 --iterations 40
+No speed threshold is enforced: machine/runner timings must be compared.
+"""
+import argparse
+from dataclasses import replace
+import json
+from statistics import median
+from time import perf_counter
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from seqlib.structure_tools import Atom
+from seqlib.vacuum_model import vacuum_evaluate
+from seqlib.vacuum_problem import prepare_vacuum
+
+
+def benchmark(n=32, iterations=40):
+    if not 2 <= n <= 128 or not 2 <= iterations <= 1000:
+        raise ValueError("atoms 2..128, iterations 2..1000")
+    atoms = [Atom(str(i+1), "CA", "C", "ALA", "A", str(i+1),
+                  "1", "", float(5*i), 0.0, 0.0) for i in range(n)]
+    structure = {"atoms": atoms, "source_sha256": "benchmark-fixture"}
+    params = {"schema": "vacuum-forcefield/1", "source_sha256": "benchmark-fixture",
+              "sites": [{"atom_id": a.id, "charge_e": 0.1 if i%2 else -0.1,
+                         "sigma_nm": 0.3, "epsilon_kj_mol": 0.4}
+                        for i,a in enumerate(atoms)]}
+    start = perf_counter()
+    problem = prepare_vacuum(structure, params)
+    prepare_ms = (perf_counter() - start) * 1000
+    initial = list(problem.initial_coordinates_nm)
+    baseline, optimized, objectives = [], [], []
+    # Pre-build shifted input objects outside timing; measure just evaluation.
+    inputs = []
+    for i in range(iterations):
+        coords = initial.copy()
+        coords[3] += (i + 1)*0.00001
+        changed_atoms = atoms.copy()
+        changed_atoms[1] = replace(atoms[1], x=coords[3]*10)
+        inputs.append((coords, {**structure, "atoms": changed_atoms}))
+    for coords, shifted in inputs:
+        start = perf_counter()
+        old = vacuum_evaluate(shifted, params)
+        baseline.append((perf_counter() - start)*1000)
+        start = perf_counter()
+        new = problem.evaluate_at(coords)
+        optimized.append((perf_counter() - start)*1000)
+        start = perf_counter()
+        energy, gradient = problem.objective(coords)
+        objectives.append((perf_counter() - start)*1000)
+        if (energy != old["energy_kj_mol"]["total"] or
+                gradient != [-v for row in old["forces_kj_mol_nm"] for v in row]):
+            raise AssertionError("compiled objective changed canonical energy/forces")
+        if old != new:
+            raise AssertionError("compiled vacuum changed canonical energy/force report")
+    base_ms, prepared_ms, obj_ms = median(baseline), median(optimized), median(objectives)
+    return {"atoms": n, "iterations": iterations, "prepare_ms": prepare_ms,
+            "canonical_report_median_ms": base_ms,
+            "prepared_report_median_ms": prepared_ms,
+            "prepared_objective_median_ms": obj_ms,
+            "report_speedup": base_ms / prepared_ms if prepared_ms > 0 else None,
+            "objective_speedup": base_ms / obj_ms if obj_ms > 0 else None,
+            "exact_reports_equal": True, "exact_gradients_equal": True}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--atoms", type=int, default=32)
+    parser.add_argument("--iterations", type=int, default=40)
+    args = parser.parse_args(argv)
+    print(json.dumps(benchmark(args.atoms, args.iterations), sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
