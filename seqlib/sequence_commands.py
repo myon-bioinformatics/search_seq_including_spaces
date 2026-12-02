@@ -530,8 +530,8 @@ def run_pair_reference(args):
         spec = raw_scales[0]
         if (type(spec) is not dict or type(spec.get('atoms')) is not list or
                 len(spec['atoms']) != 2 or
-                sorted(spec['atoms']) != [0, 1] or
-                any(type(v) is not int for v in spec['atoms'])):
+                any(type(v) is not int for v in spec['atoms']) or
+                sorted(spec['atoms']) != [0, 1]):
             raise ValueError('pair scale must identify atom indices 0 and 1')
         cscale, lscale = spec.get('coulomb'), spec.get('lj')
     sites = params.get('sites')
