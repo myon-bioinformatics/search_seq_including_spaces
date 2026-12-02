@@ -129,8 +129,9 @@ DNA・RNAを2ビット/残基、標準20アミノ酸を5ビット/残基に
 
 ## Experimental vacuum 3D mechanics
 
-The new stdlib-only `vacuum` CLI evaluates Coulomb, Lennard-Jones and
-harmonic-bond energies and atomic forces from a **known** PDB/mmCIF structure
+The stdlib-only `vacuum` CLI evaluates Coulomb, Lennard-Jones,
+harmonic-bond, angle, proper-torsion and improper energies and analytic
+atomic forces from a **known** PDB/mmCIF structure
 and explicit atom-level force-field parameters. It returns display-ready
 3D coordinates for DRAgoWing. This is a small, deterministic single-point
 baseline, **not** sequence-to-fold prediction, energy minimization or
