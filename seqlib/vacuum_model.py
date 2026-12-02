@@ -191,9 +191,6 @@ def _prepare_model(structure, params, *, model=None):
                 i, j, k, l = atoms_ix
                 required = ((i, j), (k, j), (l, j))
                 canonical = (j, *sorted((i, k, l)))
-            if canonical in seen:
-                raise ValueError(f"duplicate {label} entry")
-            seen.add(canonical)
             if any(tuple(sorted(pair)) not in bonds for pair in required):
                 raise ValueError(f"{label} requires explicitly bonded atoms")
             if label == "angles":
@@ -217,6 +214,13 @@ def _prepare_model(structure, params, *, model=None):
                     raise ValueError("phi0_deg must be within [-180, 180]")
                 parameter = (math.radians(phi0),
                              _finite(spec.get("k_kj_mol_rad2"), "improper stiffness", 0))
+            # Proper torsions legitimately have multiple Fourier terms for
+            # one quartet; only identical periodicity + phase are duplicates.
+            if label == "torsions":
+                canonical = (canonical, parameter[0], parameter[1])
+            if canonical in seen:
+                raise ValueError(f"duplicate {label} entry")
+            seen.add(canonical)
             prepared.append((atoms_ix, *parameter))
         angular.append(tuple(prepared))
     return model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales, tuple(angular)
