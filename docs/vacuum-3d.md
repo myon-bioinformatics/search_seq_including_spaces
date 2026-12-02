@@ -134,6 +134,9 @@ canonical single-point route, prepared full reports and prepared gradients
 on fixed synthetic inputs, verifies identical results, and emits
 `prepare_ms` plus median times. Run:
 `python -S scripts/benchmark_vacuum_compiled.py --atoms 32 --iterations 40`.
+For explicit angular workloads, add `--angular` to the benchmark (at least
+four atoms). It compiles angle, proper torsion and improper terms and checks
+complete energy and gradient parity for every evaluated pose.
 Run on the same interpreter and runner to evaluate actual speed; there is
 no asserted timing threshold or inferred speedup from passing tests.
 Angle/torsion/improper analytic forces are implemented; independent force-field\nquality validation and general parameterization remain future work.
