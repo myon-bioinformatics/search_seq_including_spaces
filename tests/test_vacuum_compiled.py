@@ -87,6 +87,16 @@ class CompiledVacuumTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             problem.objective(x[:-1])
 
+    def test_benchmark_smoke_validates_both_paths_without_speed_threshold(self):
+        from scripts.benchmark_vacuum_compiled import benchmark
+        measurements = benchmark(n=10, iterations=6)
+        self.assertTrue(measurements["exact_reports_equal"])
+        self.assertTrue(measurements["exact_gradients_equal"])
+        self.assertGreater(measurements["prepare_ms"], 0)
+        for name in ("canonical_report_median_ms", "prepared_report_median_ms",
+                     "prepared_objective_median_ms"):
+            self.assertGreater(measurements[name], 0)
+
     def test_multimodel_preserves_selected_model_and_positions(self):
         source, params = sample()
         atom = replace(source["atoms"][0], id="different", model="2", x=200)
