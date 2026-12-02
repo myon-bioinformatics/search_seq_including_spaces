@@ -5,6 +5,12 @@ by tool calls. All protocols share the same explicit schemas and dispatcher.
 """
 import argparse, json, math, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+if __package__ in (None, ""):
+    _root = str(Path(__file__).resolve().parents[1])
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
 
 from seqlib.ambiguity_candidates import generate_candidates
 from seqlib.anchor_matcher import find_matches

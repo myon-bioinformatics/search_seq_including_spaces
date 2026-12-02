@@ -1,1 +1,1 @@
-"""Helper modules of the sequence tools; the entry points (ssis.py, sequence_service.py) stay at the repository root; the old batch script is legacy/definition_main.py."""
+"""Helper modules of the sequence tools; ssis.py is the sole root entry point; the old batch script is legacy/definition_main.py."""

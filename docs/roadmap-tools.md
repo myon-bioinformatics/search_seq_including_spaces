@@ -16,7 +16,7 @@ all existing protein golden files and the legacy script (now `legacy/definition_
 | Former #7 | `rna-fold`, `fold_rna` | bounded Nussinov maximum-pair baseline, deterministic dot-bracket and loop descriptions |
 | Former #8 | `preprocess`, `export_records` | filtering, names, deduplication and transform receipts; FASTA/JSONL/MEGA |
 | Former #9 | `structure`, `Client.structure` | bounded coordinate subsets, spatial-bin contacts; RCSB acquisition / MMDB lookup link |
-| #2 Phases 5–6 | `sequence_service.py`, `examples/service` | HTTP/webhook call endpoint, MCP stdio, Docker Compose build and loopback HTTP smoke |
+| #2 Phases 5–6 | `seqlib/sequence_service.py`, `examples/service` | HTTP/webhook call endpoint, MCP stdio, Docker Compose build and loopback HTTP smoke |
 | #2 Phase 7 / former #10 | `sequence_router`, `jev_adapter`, offline orchestration example | deterministic-first routing, official Jev Choice wire contract, explicit thresholds, failure fallback |
 | #29 | `summarize-hits`, `compare --window ... --summary` | bounded S3 output with counts, provenance and source-row references |
 | #30 | `candidates`, `select_representatives` | pairwise is a **separate fifth mode**; representative selection is an independent opt-in |
@@ -467,10 +467,10 @@ H attached to N/O (0.5–1.3 Å), oxygen acceptor, D–A <=3.5 Å, H–A <=2.5 �
 complete donor/acceptor chemistry. Missing atoms cannot be inferred from absent
 records. Source hashes and reported atom references preserve evidence identity.
 
-HTTP: `python -S sequence_service.py http` exposes `POST /tools/call` on loopback
+HTTP: `python -S seqlib/sequence_service.py http` exposes `POST /tools/call` on loopback
 port 8765, body `{"name":"match","arguments":{...}}`. It is a simple webhook/API,
 not the MCP Streamable HTTP transport. Browser origins and transfer-encoding are
-rejected. MCP: `python -S sequence_service.py stdio` supports protocol 2025-11-25,
+rejected. MCP: `python -S seqlib/sequence_service.py stdio` supports protocol 2025-11-25,
 initialize/initialized, ping, tools/list and tools/call, no unsolicited messages.
 Both share strict schemas and computation/input/output caps, accept inline data,
 and cannot read files or fetch URLs. Tool execution errors are structured;

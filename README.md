@@ -58,20 +58,21 @@ Complementary view of sequence readers, matching/candidate tools, and result sum
 
 ## Layout
 
-- Root: the entry points `ssis.py` (the CLI) and `sequence_service.py`. The old batch script `definition_main.py` and its `input_data.json`, `input_folder/` and `output_folder/` live in `legacy/` (run it there: `cd legacy && python definition_main.py`).
-- `seqlib/`: the helper modules they use (readers, matchers, comparison, summaries). Import them as `from seqlib.sequence_readers import ...`.
-- `protein/`: the protein package. `tests/`, `docs/`, `scripts/`, `examples/` and `vendor/` hold the rest.
+- Root: `ssis.py` (the CLI, sole root Python entry point). The old batch script `definition_main.py` and its `input_data.json`, `input_folder/` and `output_folder/` live in `legacy/` (run it there: `cd legacy && python definition_main.py`).
+- `seqlib/`: the helper modules (`sequence_readers.py`, `sequence_service.py`, matchers, comparison, summaries, and `seqlib/protein/`). Import them as `from seqlib.sequence_readers import ...`, `from seqlib.sequence_service import ...`, and `from seqlib.protein.features import ...`.
+- `tests/`, `docs/`, `scripts/`, `examples/` and `vendor/` hold the rest.
 
 ### Migrating helper imports
 
 The helper-module move is an intentional Python import-path change. Replace
 `from sequence_readers import read_sequences` with
-`from seqlib.sequence_readers import read_sequences`, and replace
-`import anchor_matcher` with `from seqlib import anchor_matcher`. Apply the same
-`seqlib.` prefix to other helper imports and string-based mock/patch targets.
-There are no root-level compatibility aliases; CLI and service entry points
-remain unchanged. Copy the `seqlib/` directory alongside `protein/` and the
-entry-point scripts when distributing the source runtime.
+`from seqlib.sequence_readers import read_sequences`, replace
+`import anchor_matcher` with `from seqlib import anchor_matcher`, and update
+`sequence_service` and `protein` imports to `seqlib.sequence_service` and
+`seqlib.protein.*`. Apply the same `seqlib.` prefix to other helper imports and
+string-based mock/patch targets. There are no root-level compatibility aliases;
+`ssis.py` remains at the repository root. Copy the `seqlib/` directory alongside
+`ssis.py` when distributing the source runtime.
 
 Previously pickled helper objects refer to the old module names and will not
 load unchanged. Before upgrading, export trusted stored objects to an explicit
