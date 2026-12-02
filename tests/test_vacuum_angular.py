@@ -79,7 +79,9 @@ class AngularForces(unittest.TestCase):
         p["angles"] = [{"atoms": [0,1,2], "theta0_deg": 120, "k_kj_mol_rad2": 20},
                        {"atoms": [1,2,3], "theta0_deg": 90, "k_kj_mol_rad2": 30}]
         p["torsions"] = [{"atoms": [0,1,2,3], "periodicity": 2,
-                           "phase_deg": 180, "k_kj_mol": 3}]
+                           "phase_deg": 180, "k_kj_mol": 3},
+                          {"atoms": [0,1,2,3], "periodicity": 3,
+                           "phase_deg": 30, "k_kj_mol": 2}]
         p["impropers"] = [{"atoms": [0,1,2,3], "phi0_deg": 0,
                            "k_kj_mol_rad2": 10}]
         problem = prepare_vacuum(s, p)
