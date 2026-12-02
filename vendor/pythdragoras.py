@@ -49,6 +49,143 @@ def classification_metrics(tp: int, fp: int, fn: int, tn: int) -> dict:
                 none_reasons={key: reasons[key] if value is None else None for key, value in values.items()})
 
 
+def _finite_logit(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise DataError("logits must be finite real numbers")
+    return value
+
+
+def sigmoid(x: float) -> float:
+    """Stable logistic function. Branch on the sign to avoid exp overflow."""
+    x = _finite_logit(x)
+    if x >= 0:
+        return 1 / (1 + math.exp(-x))
+    z = math.exp(x)
+    return z / (1 + z)
+
+
+def softmax(logits) -> list[float]:
+    """Normalize finite logits by subtracting the maximum before exponentiating."""
+    values = [_finite_logit(x) for x in logits]
+    if not values:
+        raise DataError("softmax requires at least one logit")
+    top = max(values)
+    weights = [math.exp(x - top) for x in values]
+    total = math.fsum(weights)
+    return [w / total for w in weights]
+
+
+def softmax_top_bounds(count: int, gap: float) -> tuple[float, float]:
+    """Bounds for the largest softmax probability from n and top-minus-runner-up.
+
+    With d >= 0, 1/(1+(n-1)exp(-d)) <= p_max <= 1/(1+exp(-d)).
+    Both limits coincide for two classes. These are real-arithmetic bounds
+    evaluated in floating point, not certified outward-rounded intervals.
+    """
+    if type(count) is not int or count < 2:
+        raise DataError("count must be an integer >= 2")
+    gap = _finite_logit(gap)
+    if gap < 0:
+        raise DataError("top minus runner-up gap must be nonnegative")
+    return sigmoid(gap - math.log(count - 1)), sigmoid(gap)
+
+
+def _range_number(value):
+    if type(value) is int or type(value) is float and math.isfinite(value):
+        return value
+    raise DataError("range values must be finite integers or floats")
+
+
+def range_screen(candidates, rules, *, unit: str, facts=None) -> dict:
+    """Screen scalar candidates without calculating the target itself.
+
+    Rules are records with id, unit, kind ('hard' or 'typical'), source,
+    optional lower/upper (None is unbounded), lower_closed/upper_closed
+    (default True) and requires (exact string-valued context facts).
+    Only applicable hard rules can reject; typical rules flag candidates.
+    Missing assumptions and unit mismatches are reported, never guessed.
+    Comparisons are of supplied numbers, with no conversion or rounding.
+    """
+    def nonempty(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    def context(value):
+        return isinstance(value, dict) and all(
+            nonempty(k) and nonempty(v) for k, v in value.items())
+
+    facts = {} if facts is None else facts
+    if not nonempty(unit) or not context(facts):
+        raise DataError("range screening needs a unit and string-valued facts")
+    if not isinstance(candidates, (tuple, list)) or not isinstance(rules, (tuple, list)):
+        raise DataError("candidates and rules must be sequences")
+    values = [_range_number(value) for value in candidates]
+    active, skipped, seen = [], [], set()
+    for rule in rules:
+        if not isinstance(rule, dict) or set(rule) - {
+            "id", "unit", "kind", "source", "lower", "upper",
+            "lower_closed", "upper_closed", "requires"
+        }:
+            raise DataError("invalid range rule fields")
+        key = rule.get("id")
+        kind = rule.get("kind")
+        if (not nonempty(key) or key in seen or not nonempty(rule.get("unit"))
+                or kind not in ("hard", "typical") or not nonempty(rule.get("source"))):
+            raise DataError("range rules need distinct ids, unit, kind and source")
+        seen.add(key)
+        lower, upper = rule.get("lower"), rule.get("upper")
+        lc, uc = rule.get("lower_closed", True), rule.get("upper_closed", True)
+        required = rule.get("requires", {})
+        if type(lc) is not bool or type(uc) is not bool or not context(required):
+            raise DataError("invalid range endpoints or assumptions")
+        if lower is None and upper is None:
+            raise DataError("range needs at least one endpoint")
+        if lower is not None:
+            lower = _range_number(lower)
+        if upper is not None:
+            upper = _range_number(upper)
+        if lower is not None and upper is not None and (
+                lower > upper or lower == upper and not (lc and uc)):
+            raise DataError("empty range rule")
+        if rule["unit"] != unit:
+            skipped.append({"id": key, "reason": "unit_mismatch"})
+        elif any(k not in facts for k in required):
+            skipped.append({"id": key, "reason": "missing_assumptions"})
+        elif any(facts[k] != v for k, v in required.items()):
+            skipped.append({"id": key, "reason": "assumption_mismatch"})
+        else:
+            active.append({**rule, "lower": lower, "upper": upper,
+                           "lower_closed": lc, "upper_closed": uc})
+    hard = [r for r in active if r["kind"] == "hard"]
+    typical = [r for r in active if r["kind"] == "typical"]
+    lows = [r["lower"] for r in hard if r["lower"] is not None]
+    highs = [r["upper"] for r in hard if r["upper"] is not None]
+    lower, upper = max(lows, default=None), min(highs, default=None)
+    lc = all(r["lower_closed"] for r in hard if r["lower"] == lower)
+    uc = all(r["upper_closed"] for r in hard if r["upper"] == upper)
+    conflict = lower is not None and upper is not None and (
+        lower > upper or lower == upper and not (lc and uc))
+
+    def outside(value, rule):
+        lo, hi = rule["lower"], rule["upper"]
+        return ((lo is not None and (value < lo or value == lo and not rule["lower_closed"]))
+                or (hi is not None and (value > hi or value == hi and not rule["upper_closed"])))
+
+    rows = []
+    for value in values:
+        violated = [r["id"] for r in hard if outside(value, r)]
+        atypical = [r["id"] for r in typical if outside(value, r)]
+        # Inconsistent premises cannot justify a candidate verdict.
+        status = ("conflict" if conflict else "rejected" if violated else
+                  "outside_reference" if atypical else "not_excluded" if active else "undetermined")
+        rows.append({"value": value, "status": status,
+                     "violated_hard": violated, "outside_typical": atypical})
+    return {"unit": unit, "facts": dict(facts), "active": active, "skipped": skipped,
+            "status": "conflict" if conflict else "ok",
+            "hard_interval": None if not hard or conflict else
+            {"lower": lower, "upper": upper, "lower_closed": lc, "upper_closed": uc},
+            "candidates": rows}
+
+
 def binom_tail(n: int, k: int, p: float) -> float:
     """P(X >= k), X ~ Binomial(n, p)。"""
     return sum(math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k, n + 1))
