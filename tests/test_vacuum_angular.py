@@ -95,6 +95,34 @@ class AngularForces(unittest.TestCase):
                              (expected["energy_kj_mol"]["total"],
                               [-v for row in expected["forces_kj_mol_nm"] for v in row]))
 
+    def test_angular_benchmark_smoke_with_exact_results(self):
+        from scripts.benchmark_vacuum_compiled import benchmark
+        result = benchmark(n=8, iterations=6, angular=True)
+        self.assertTrue(result["exact_reports_equal"])
+        self.assertTrue(result["exact_gradients_equal"])
+        self.assertTrue(result["angular"])
+        self.assertGreater(result["prepare_ms"], 0)
+        self.assertGreater(result["prepared_objective_median_ms"], 0)
+
+    def test_net_torque_conservation(self):
+        s, p = fixture()
+        p["angles"] = [{"atoms": [0,1,2], "theta0_deg": 105,
+                        "k_kj_mol_rad2": 120}]
+        p["torsions"] = [{"atoms": [0,1,2,3], "periodicity": 3,
+                           "phase_deg": 10, "k_kj_mol": 5}]
+        p["impropers"] = [{"atoms": [0,1,2,3], "phi0_deg": 0,
+                           "k_kj_mol_rad2": 20}]
+        forces = vacuum_evaluate(s,p)["forces_kj_mol_nm"]
+        torque = [0.0, 0.0, 0.0]
+        for atom, force in zip(s["atoms"], forces):
+            x, y, z = atom.x/10, atom.y/10, atom.z/10
+            fx, fy, fz = force
+            torque[0] += y*fz-z*fy
+            torque[1] += z*fx-x*fz
+            torque[2] += x*fy-y*fx
+        for item in torque:
+            self.assertAlmostEqual(item, 0, delta=1e-8)
+
     def test_invalid_parameters_fail_closed(self):
         invalid = [
             ("angles", {"atoms": [0,1,2], "theta0_deg": 0, "k_kj_mol_rad2": 4}),
