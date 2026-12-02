@@ -64,11 +64,17 @@ class VacuumProblem:
                 for k in range(len(self._indices))}
 
     def evaluate_at(self, coordinates_nm):
-        """Evaluate prevalidated interactions without reparsing the forcefield."""
+        """Evaluate prevalidated interactions without reparsing the forcefield.
+
+        Round-trip coordinates through Angstrom exactly as the original
+        structure_at() -> vacuum_evaluate() path did, to preserve floating
+        point evaluation order and byte-for-byte report equivalence.
+        """
         coords = self._coordinates(coordinates_nm)
         if coords == self.initial_coordinates_nm:
             return deepcopy(self._initial)
-        xyz = tuple(tuple(coords[k:k+3]) for k in range(0, len(coords), 3))
+        xyz = tuple(tuple((v * 10) / 10 for v in coords[k:k+3])
+                    for k in range(0, len(coords), 3))
         charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
         energies, forces, pair_count = _evaluate_interactions(
             xyz, charges, sigmas, epsilons, bonds, exclusions, scales
@@ -88,7 +94,8 @@ class VacuumProblem:
             energy = report["energy_kj_mol"]["total"]
             forces = report["forces_kj_mol_nm"]
         else:
-            xyz = tuple(tuple(coords[k:k+3]) for k in range(0, len(coords), 3))
+            xyz = tuple(tuple((v * 10) / 10 for v in coords[k:k+3])
+                    for k in range(0, len(coords), 3))
             charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
             terms, forces, _pair_count = _evaluate_interactions(
                 xyz, charges, sigmas, epsilons, bonds, exclusions, scales
