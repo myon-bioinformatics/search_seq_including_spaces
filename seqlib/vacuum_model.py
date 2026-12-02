@@ -1,4 +1,4 @@
-"""Vacuum fixed-charge Coulomb / 12-6 LJ / harmonic bonds.
+"""Vacuum Coulomb / 12-6 LJ / harmonic bonds, angles and explicit torsions.
 
 Uses parse_structure() coordinates; does not infer a 3D fold from sequence.
 Coordinates in Angstrom, energies kJ/mol and forces kJ/(mol nm).
@@ -25,6 +25,70 @@ def _pair(raw, size, label):
             any(type(v) is not int or v < 0 or v >= size for v in raw) or raw[0] == raw[1]):
         raise ValueError(f"{label}: expected two distinct zero-based atom indices")
     return tuple(sorted(raw))
+
+
+def _indices(raw, count, size, label):
+    if (type(raw) is not list or len(raw) != count or
+            any(type(v) is not int or not 0 <= v < size for v in raw) or
+            len(set(raw)) != count):
+        raise ValueError(f"{label}: expected {count} distinct zero-based atom indices")
+    return tuple(raw)
+
+
+def _dot(a, b):
+    return math.fsum(x*y for x, y in zip(a, b))
+
+
+def _cross(a, b):
+    return (a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2],
+            a[0]*b[1] - a[1]*b[0])
+
+
+def _sub(a, b):
+    return tuple(x-y for x, y in zip(a, b))
+
+
+def _angle_and_derivatives(xyz, i, j, k):
+    """theta and its derivatives at i, j and k, in radians/nm."""
+    a, b = _sub(xyz[i], xyz[j]), _sub(xyz[k], xyz[j])
+    la, lb = math.sqrt(_dot(a, a)), math.sqrt(_dot(b, b))
+    if la < 1e-6 or lb < 1e-6:
+        raise ValueError("overlapping angle sites")
+    cross_length = math.sqrt(_dot(_cross(a, b), _cross(a, b)))
+    if cross_length <= 1e-10*la*lb:
+        raise ValueError("collinear angle: derivative undefined")
+    cos_theta = _dot(a, b)/(la*lb)
+    sin_theta = cross_length/(la*lb)
+    theta = math.atan2(cross_length, _dot(a, b))
+    di = tuple((cos_theta*a[t]/la - b[t]/lb)/(la*sin_theta)
+               for t in range(3))
+    dk = tuple((cos_theta*b[t]/lb - a[t]/la)/(lb*sin_theta)
+               for t in range(3))
+    dj = tuple(-di[t]-dk[t] for t in range(3))
+    return theta, (di, dj, dk)
+
+
+def _dihedral_and_derivatives(xyz, i, j, k, l):
+    """Oriented atan2 torsion and exact Cartesian derivatives in radians/nm.
+
+    Uses a=r_i-r_j, b=r_k-r_j, c=r_k-r_l and normals a×b, b×c.
+    Collinear planes are singular and rejected rather than approximated.
+    """
+    a, b, c = _sub(xyz[i], xyz[j]), _sub(xyz[k], xyz[j]), _sub(xyz[k], xyz[l])
+    n1, n2 = _cross(a, b), _cross(b, c)
+    b2, n12, n22 = _dot(b, b), _dot(n1, n1), _dot(n2, n2)
+    if (b2 < 1e-12 or
+            n12 <= 1e-20*max(_dot(a, a)*b2, 1e-24) or
+            n22 <= 1e-20*max(_dot(c, c)*b2, 1e-24)):
+        raise ValueError("collinear dihedral: derivative undefined")
+    blen = math.sqrt(b2)
+    phi = math.atan2(_dot(_cross(n1, n2), b)/blen, _dot(n1, n2))
+    d0 = tuple(blen*v/n12 for v in n1)
+    d3 = tuple(-blen*v/n22 for v in n2)
+    ab, cb = _dot(a, b)/b2, _dot(c, b)/b2
+    d1 = tuple((ab-1)*d0[t] - cb*d3[t] for t in range(3))
+    d2 = tuple(-d0[t]-d1[t]-d3[t] for t in range(3))
+    return phi, (d0, d1, d2, d3)
 
 
 def _prepare_model(structure, params, *, model=None):
@@ -102,15 +166,73 @@ def _prepare_model(structure, params, *, model=None):
         if c > 1 or v > 1:
             raise ValueError("pair scales must be within [0,1]")
         scales[pair] = (c, v)
-    return model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+    # Angles and periodic proper torsions are specified explicitly, never inferred.
+    # An improper has its central atom in position 1, bonded to the other three.
+    angular = []
+    for label in ("angles", "torsions", "impropers"):
+        raw = params.get(label, [])
+        if type(raw) is not list:
+            raise ValueError(f"{label} must be a list")
+        prepared, seen = [], set()
+        for spec in raw:
+            if type(spec) is not dict:
+                raise ValueError(f"{label} entry must be an object")
+            count = 3 if label == "angles" else 4
+            atoms_ix = _indices(spec.get("atoms"), count, n, label)
+            if label == "angles":
+                i, j, k = atoms_ix
+                required = ((i, j), (j, k))
+                canonical = min(atoms_ix, tuple(reversed(atoms_ix)))
+            elif label == "torsions":
+                i, j, k, l = atoms_ix
+                required = ((i, j), (j, k), (k, l))
+                canonical = min(atoms_ix, tuple(reversed(atoms_ix)))
+            else:
+                i, j, k, l = atoms_ix
+                required = ((i, j), (k, j), (l, j))
+                canonical = (j, *sorted((i, k, l)))
+            if any(tuple(sorted(pair)) not in bonds for pair in required):
+                raise ValueError(f"{label} requires explicitly bonded atoms")
+            if label == "angles":
+                theta = _finite(spec.get("theta0_deg"), "theta0_deg")
+                if not 0 < theta < 180:
+                    raise ValueError("theta0_deg must be strictly between 0 and 180")
+                parameter = (math.radians(theta),
+                             _finite(spec.get("k_kj_mol_rad2"), "angle stiffness", 0))
+            elif label == "torsions":
+                periodicity = spec.get("periodicity")
+                if type(periodicity) is not int or not 1 <= periodicity <= 12:
+                    raise ValueError("torsion periodicity must be an integer in [1, 12]")
+                phase = _finite(spec.get("phase_deg"), "phase_deg")
+                if not -180 <= phase <= 180:
+                    raise ValueError("phase_deg must be within [-180, 180]")
+                parameter = (periodicity, math.radians(phase),
+                             _finite(spec.get("k_kj_mol"), "torsion amplitude", 0))
+            else:
+                phi0 = _finite(spec.get("phi0_deg"), "phi0_deg")
+                if not -180 <= phi0 <= 180:
+                    raise ValueError("phi0_deg must be within [-180, 180]")
+                parameter = (math.radians(phi0),
+                             _finite(spec.get("k_kj_mol_rad2"), "improper stiffness", 0))
+            # Proper torsions legitimately have multiple Fourier terms for
+            # one quartet; only identical periodicity + phase are duplicates.
+            if label == "torsions":
+                canonical = (canonical, parameter[0], parameter[1])
+            if canonical in seen:
+                raise ValueError(f"duplicate {label} entry")
+            seen.add(canonical)
+            prepared.append((atoms_ix, *parameter))
+        angular.append(tuple(prepared))
+    return model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales, tuple(angular)
 
 
-def _evaluate_interactions(xyz, charges, sigmas, epsilons, bonds, exclusions, scales):
+def _evaluate_interactions(xyz, charges, sigmas, epsilons, bonds, exclusions, scales, angular):
     """Canonical Coulomb/LJ/bond energy and analytic force kernel.
 
     All xyz are nm; all forces are kJ/(mol nm). Input topology is prevalidated.
     """
-    energies = {"bond": 0.0, "coulomb": 0.0, "lennard_jones": 0.0}
+    energies = {"bond": 0.0, "angle": 0.0, "torsion": 0.0,
+                "improper": 0.0, "coulomb": 0.0, "lennard_jones": 0.0}
     forces = [[0.0, 0.0, 0.0] for _ in xyz]
 
     def delta_distance(i, j):
@@ -131,6 +253,29 @@ def _evaluate_interactions(xyz, charges, sigmas, epsilons, bonds, exclusions, sc
         stretch = r - r0
         energies["bond"] += 0.5*k*stretch*stretch
         add_force(i, j, delta, r, -k*stretch)
+    def apply(assigned, derivative, denergy):
+        for atom_ix, row in zip(assigned, derivative):
+            for axis in range(3):
+                forces[atom_ix][axis] -= denergy*row[axis]
+
+    angles, torsions, impropers = angular
+    for (i, j, k), theta0, stiffness in angles:
+        theta, derivatives = _angle_and_derivatives(xyz, i, j, k)
+        delta_theta = theta-theta0
+        energies["angle"] += 0.5*stiffness*delta_theta**2
+        apply((i, j, k), derivatives, stiffness*delta_theta)
+    for (i, j, k, l), periodicity, phase, amplitude in torsions:
+        phi, derivatives = _dihedral_and_derivatives(xyz, i, j, k, l)
+        arg = periodicity*phi-phase
+        energies["torsion"] += amplitude*(1+math.cos(arg))
+        apply((i, j, k, l), derivatives, -amplitude*periodicity*math.sin(arg))
+    for (i, j, k, l), phi0, stiffness in impropers:
+        phi, derivatives = _dihedral_and_derivatives(xyz, i, j, k, l)
+        delta = math.atan2(math.sin(phi-phi0), math.cos(phi-phi0))
+        if math.pi-abs(delta) < 1e-10:
+            raise ValueError("improper displacement at periodic cusp")
+        energies["improper"] += 0.5*stiffness*delta**2
+        apply((i, j, k, l), derivatives, stiffness*delta)
     pair_count = 0
     for i, j in itertools.combinations(range(len(xyz)), 2):
         if (i, j) in exclusions:
@@ -159,12 +304,12 @@ def vacuum_evaluate(structure, params, *, model=None):
     Excludes 1-2 and 1-3 nonbonded pairs. All other pairs are included
     unless explicitly scaled using pair_scales. No cutoff or PBC.
     """
-    model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales = (
+    model, atoms, xyz, charges, sigmas, epsilons, bonds, exclusions, scales, angular = (
         _prepare_model(structure, params, model=model)
     )
     n = len(atoms)
     energies, forces, pair_count = _evaluate_interactions(
-        xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+        xyz, charges, sigmas, epsilons, bonds, exclusions, scales, angular
     )
     total = math.fsum(energies.values())
     nodes = [f"a{i}" for i in range(n)]
@@ -188,6 +333,6 @@ def vacuum_evaluate(structure, params, *, model=None):
             "boundary": "nonperiodic vacuum", "relative_permittivity": 1,
             "nonbonded": "full Coulomb + Lorentz-Berthelot 12-6 Lennard-Jones",
             "excluded": "1-2 and 1-3", "cutoff": None,
-            "limitations": "single point only; no angle, torsion, polarization, solvation, folding or MD",
+            "limitations": "angular parameters are explicit; no polarization, solvation, folding or MD",
         }, "visualization": graph,
     }

@@ -28,11 +28,11 @@ class VacuumProblem:
         # Parse and validate topology once per prepared problem, never per step.
         # Both routes share vacuum_model's canonical validation and math kernel.
         (_model, _atoms, _xyz, charges, sigmas, epsilons,
-         bonds, exclusions, scales) = _prepare_model(
+         bonds, exclusions, scales, angular) = _prepare_model(
             self._structure, self._parameters, model=self.model
         )
         self._terms = (tuple(charges), tuple(sigmas), tuple(epsilons),
-                       bonds, frozenset(exclusions), scales)
+                       bonds, frozenset(exclusions), scales, angular)
         self._indices = tuple(i for i, atom in enumerate(self._structure["atoms"])
                               if atom.model == self.model)
         self.initial_coordinates_nm = tuple(
@@ -75,9 +75,9 @@ class VacuumProblem:
             return deepcopy(self._initial)
         xyz = tuple(tuple((v * 10) / 10 for v in coords[k:k+3])
                     for k in range(0, len(coords), 3))
-        charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
+        charges, sigmas, epsilons, bonds, exclusions, scales, angular = self._terms
         energies, forces, pair_count = _evaluate_interactions(
-            xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+            xyz, charges, sigmas, epsilons, bonds, exclusions, scales, angular
         )
         report = deepcopy(self._initial)
         report["energy_kj_mol"] = {**energies, "total": math.fsum(energies.values())}
@@ -96,9 +96,9 @@ class VacuumProblem:
         else:
             xyz = tuple(tuple((v * 10) / 10 for v in coords[k:k+3])
                     for k in range(0, len(coords), 3))
-            charges, sigmas, epsilons, bonds, exclusions, scales = self._terms
+            charges, sigmas, epsilons, bonds, exclusions, scales, angular = self._terms
             terms, forces, _pair_count = _evaluate_interactions(
-                xyz, charges, sigmas, epsilons, bonds, exclusions, scales
+                xyz, charges, sigmas, epsilons, bonds, exclusions, scales, angular
             )
             energy = math.fsum(terms.values())
         if len(forces) != len(self._indices) or any(len(row) != 3 for row in forces):
