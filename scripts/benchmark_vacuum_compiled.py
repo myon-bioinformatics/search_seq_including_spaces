@@ -57,8 +57,13 @@ def benchmark(n=32, iterations=40, *, angular=False):
     for i in range(iterations):
         coords = initial.copy()
         coords[3] += (i + 1)*0.00001
-        changed_atoms = atoms.copy()
-        changed_atoms[1] = replace(atoms[1], x=coords[3]*10)
+        # Reconstruct *every* atom from the same nm trial coordinates as
+        # VacuumProblem; retaining source y/z floats makes unlike poses.
+        changed_atoms = [
+            replace(atom, x=coords[3*k]*10, y=coords[3*k+1]*10,
+                    z=coords[3*k+2]*10)
+            for k, atom in enumerate(atoms)
+        ]
         inputs.append((coords, {**structure, "atoms": changed_atoms}))
     for coords, shifted in inputs:
         start = perf_counter()
