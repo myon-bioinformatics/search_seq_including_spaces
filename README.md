@@ -143,6 +143,18 @@ limitations](docs/vacuum-3d.md).
 python -S ssis.py vacuum molecule.pdb --input-format pdb --parameters forcefield.json
 ```
 
+The isolated-pair reference also supports a calculation-free-of-sampling
+analytic energy envelope over an explicitly supplied distance interval:
+
+```sh
+python -S ssis.py pair-reference --parameters isolated-pair.json --energy-range-nm 0.3 0.8
+```
+
+The Coulomb and Lennard-Jones extrema bound the total energy; the two
+component extrema need not occur at the same distance. Bounds are ordinary
+floating-point calculations, not certified outward-rounded intervals or a
+molecular optimizer.
+
 ## Streaming sequence readers
 
 `sequence_readers.read_sequences()` yields common `SequenceRecord` values from

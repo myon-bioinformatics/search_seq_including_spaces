@@ -74,6 +74,53 @@ def isolated_pair_reference(distance_nm, sites, *, coulomb_scale=1.0, lj_scale=1
     }
 
 
+def isolated_pair_energy_bounds(sites, lower_nm, upper_nm, *,
+                                coulomb_scale=1.0, lj_scale=1.0):
+    """Analytic componentwise energy envelope for a closed distance interval.
+
+    The Coulomb term is monotone in radius. The LJ term has its minimum
+    at 2**(1/6)*sigma and has no interior maximum. Summing independent
+    component extrema gives an envelope, not necessarily the exact
+    extrema of the total. Ordinary floating-point values are not
+    certified outward-rounded intervals. This is not an optimizer.
+    """
+    low = _number(lower_nm, "lower_nm", positive=True)
+    high = _number(upper_nm, "upper_nm", positive=True)
+    if low > high:
+        raise ValueError("lower_nm must not exceed upper_nm")
+    first = isolated_pair_reference(low, sites, coulomb_scale=coulomb_scale,
+                                    lj_scale=lj_scale)["energy_kj_mol"]
+    last = isolated_pair_reference(high, sites, coulomb_scale=coulomb_scale,
+                                   lj_scale=lj_scale)["energy_kj_mol"]
+    (_, sigma0, eps0), (_, sigma1, eps1) = _sites(sites)
+    sigma = (sigma0+sigma1)*0.5
+    epsilon = math.sqrt(eps0*eps1)
+    radius = 2**(1/6)*sigma
+    if not math.isfinite(radius):
+        raise ValueError("nonfinite LJ minimum distance")
+    coulomb = [min(first["coulomb"], last["coulomb"]),
+               max(first["coulomb"], last["coulomb"])]
+    lj = [min(first["lennard_jones"], last["lennard_jones"]),
+          max(first["lennard_jones"], last["lennard_jones"])]
+    if low <= radius <= high:
+        lj[0] = min(lj[0], -lj_scale*epsilon)
+    try:
+        total = [math.fsum((coulomb[i], lj[i])) for i in (0, 1)]
+    except (OverflowError, ValueError) as error:
+        raise ValueError("nonfinite energy envelope") from error
+    if not all(math.isfinite(value) for pair in (coulomb, lj, total) for value in pair):
+        raise ValueError("nonfinite energy envelope")
+    return {
+        "schema": "vacuum-pair-energy-envelope/1",
+        "distance_nm": {"lower": low, "upper": high},
+        "energy_kj_mol": {key: {"lower": pair[0], "upper": pair[1]}
+                          for key, pair in (("coulomb", coulomb), ("lennard_jones", lj),
+                                            ("total", total))},
+        "method": "sum_of_component_extrema",
+        "rounding": "ordinary_float_not_certified",
+    }
+
+
 def bracketed_pair_minimum(sites, lower_nm, upper_nm, *, iterations=60,
                            coulomb_scale=1.0, lj_scale=1.0):
     """Find the isolated-pair force-balance root in an *explicit* bracket.

@@ -10,7 +10,8 @@ import unittest
 
 from seqlib.structure_tools import Atom
 from seqlib.vacuum_model import K_COULOMB, vacuum_evaluate
-from seqlib.vacuum_reference import isolated_pair_reference, bracketed_pair_minimum
+from seqlib.vacuum_reference import (isolated_pair_reference, bracketed_pair_minimum,
+                                     isolated_pair_energy_bounds)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -118,6 +119,46 @@ class PairReferenceTests(unittest.TestCase):
         self.assertEqual(isolated_pair_reference(0.4, expected),
                          isolated_pair_reference(0.4, expected))
         self.assertEqual(snapshot, expected)
+
+    def test_energy_envelope_contains_cartesian_kernel_at_independent_samples(self):
+        for charges in ((0, 0), (0.05, -0.05), (0.05, 0.05)):
+            pair_sites = sites(*charges)
+            for low, high in ((0.2, 0.8), (0.4, 0.8), (0.28, 0.31), (0.4, 0.4)):
+                for scales in ((1, 1), (0, 1), (0.5, 0.25), (0, 0)):
+                    bounds = isolated_pair_energy_bounds(
+                        pair_sites, low, high, coulomb_scale=scales[0], lj_scale=scales[1])
+                    self.assertEqual(bounds["rounding"], "ordinary_float_not_certified")
+                    for i in range(33):
+                        distance = low + (high-low)*i/32
+                        measured = physical_pair(distance, pair_sites, scales=scales)["energy_kj_mol"]
+                        for term in ("coulomb", "lennard_jones", "total"):
+                            interval = bounds["energy_kj_mol"][term]
+                            self.assertGreaterEqual(measured[term], interval["lower"]-1e-9)
+                            self.assertLessEqual(measured[term], interval["upper"]+1e-9)
+
+    def test_neutral_lj_minimum_and_invalid_ranges(self):
+        pair_sites = sites(0, 0, epsilon=0.2, sigma=0.3)
+        envelope = isolated_pair_energy_bounds(pair_sites, 0.3, 0.8)
+        self.assertAlmostEqual(envelope["energy_kj_mol"]["total"]["lower"], -0.2)
+        self.assertAlmostEqual(envelope["energy_kj_mol"]["total"]["upper"], 0)
+        for low, high in ((0, 1), (1e-7, 1), (0.5, 0.3), (0.3, math.inf), (True, 1)):
+            with self.subTest(low=low, high=high), self.assertRaises(ValueError):
+                isolated_pair_energy_bounds(pair_sites, low, high)
+
+    def test_range_only_cli_without_site_packages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "ff.json"
+            path.write_text(json.dumps({"schema": "vacuum-forcefield/1",
+                "sites": sites(0, 0), "bonds": []}), encoding="utf-8")
+            cmd = [sys.executable, "-S", str(ROOT / "ssis.py"), "pair-reference",
+                   "--parameters", str(path), "--energy-range-nm", "0.3", "0.8"]
+            result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), isolated_pair_energy_bounds(sites(0, 0), 0.3, 0.8))
+            invalid = subprocess.run(cmd + ["--bracket-nm", "0.3", "0.4"],
+                                     cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertFalse(invalid.stdout)
 
     def test_cli_is_available_without_site_packages(self):
         with tempfile.TemporaryDirectory() as temp:
