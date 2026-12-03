@@ -107,9 +107,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Minimum supported version and the current stable release.
-        # Pull requests run the current stable only; push runs the full matrix.
-        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.13", "3.14", "3.15"]') }}
+        # Development floor, fleet comparison baseline and newest tested release.
+        # Pull requests run the newest lane; main also checks the two baselines.
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.15"]') }}
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       # On pull_request events GITHUB_SHA is the test merge commit; also
@@ -191,9 +191,6 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
 
-      - name: Sync locked development environment
-        shell: bash
-        run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
       - name: Stage pinned PythDRagoras structure provider
         if: ${{ matrix.python-version == '3.15' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -296,41 +293,23 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.13/pytest-3.13.xml","junit-py3.14/pytest-3.14.xml","junit-py3.15/pytest-3.15.xml","junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]' }}
+      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.15/pytest-3.15.xml","junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]' }}
       artifact-pattern: "junit-*"
       output-artifact: "failure-identity"
 
   runtime:
-    # Linux 3.11+ is covered by the main test job. Retain declared 3.10 and cross-OS runtime checks.
+    # Only the declared stdlib runtime floor needs a separate lane.
     if: github.event_name != 'pull_request'
-    timeout-minutes: 30
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: ubuntu-latest, python: "3.10"}
-          - {os: windows-latest, python: "3.10"}
-          - {os: windows-latest, python: "3.15"}
-          - {os: macos-latest, python: "3.10"}
-          - {os: macos-latest, python: "3.15"}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          version: "latest"
-          python-version: "${{ matrix.python }}"
-          activate-environment: true
-          enable-cache: true
-          # Pull requests restore the cache and never write it; only main saves it.
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          prune-cache: true
-      - name: Exercise runtime behavior without site-packages
-        run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-stdlib-runtime.yml@main
+    with:
+      python-versions: '["3.10"]'
+      extra-runners: '[{"os":"windows-latest","python":"3.10"},{"os":"macos-latest","python":"3.10"}]'
+      commands: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
+      timeout-minutes: 15
 
   portability:
     if: github.event_name != 'pull_request'
-    name: Locked development (${{ matrix.os }})
+    name: Locked development (${{ matrix.os }}, Python 3.15)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -347,14 +326,14 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: "latest"
-          python-version: "3.11"
+          python-version: "3.15"
           activate-environment: true
           enable-cache: true
           # Pull requests restore the cache and never write it; only main saves it.
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
-      - name: Sync locked development environment
-        run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
+      - name: Exercise runtime behavior without site-packages
+        run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
       # The explicit provider integration wrapper in tests/ owns examples/;
       # direct discovery would run it again without the pinned provider root.
       - name: Run portability tests with raw JUnit

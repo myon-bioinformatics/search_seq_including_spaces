@@ -70,7 +70,9 @@ linked by `origin_id`; this adapter does not infer causes or ingest chat history
 
 CodeQL is deliberately removed from this repository's CI. The behavior gates
 are `python -S -m unittest discover -s tests` plus the locked `uv run --locked pytest` suite on
-Python 3.11–3.15; a failed test retains its nonzero status. Workflow changes are
+Python 3.11, 3.12 and 3.15; Windows/macOS use Python 3.15 for both the stdlib smoke
+and locked pytest. Python 3.10 retains the shared stdlib-only reader smoke.
+A failed test retains its nonzero status. Workflow changes are
 checked by the `actionlint` job in CI (the parent's shared reusable workflow).
 Docs-only changes do not trigger the CI workflow.
 
@@ -81,7 +83,7 @@ Docs-only changes do not trigger the CI workflow.
 | Cross-repository adapter integrity | `tests/test_fleet.py` (`fleet_check.check_lock` with `commits=` / `sources=`, `test_pinned_runtime_helper`): lock entries and vendored xprobe helper/adapter bytes |
 | Shared receipt validation | xprobe `tests/test_pytest_receipt.py` and `tests/test_pytest_adapter.py`: generic receipt corruption, all native outcomes, truncation/interruption and producer integration |
 | Reader evidence integration | `test_native_failure_evidence`: runs a real reader assertion failure through the vendored adapter, calls the shared receipt validator, checks preserved exit status and omitted private diagnostics |
-| Shared JUnit identity | `myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@1eda992aa6fa31a902e2c06428e53ab17e8fe3c1`: collects the five exact matrix report paths, runs even after test failure and preserves collection evidence |
+| Shared JUnit identity | `myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main`: collects the exact reports for the current event (one Linux report on PRs; three Linux and two portability reports on main/schedule), runs even after producer failure and preserves collection evidence |
 
 The shared collector checks report identity/completeness; pytest checks behavior.
 Neither a successfully collected report nor a complete native finish receipt

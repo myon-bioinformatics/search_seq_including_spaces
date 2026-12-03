@@ -24,14 +24,6 @@ fleet = load_vendored("search_seq_including_spaces_fleet_check", "vendor/fleet_c
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PARENT_PAGES_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
-# Node sources and the shared checks stay on accepted upstream commits with exact bytes.
-ACCEPTED = {
-    "vendor/xprobe.py",
-    "vendor/xprobe_pytest.py",
-    "vendor/fleet_check.py",
-    "vendor/cli_args.py",
-    "vendor/cli_args-LICENSE",
-}  # 🔁 locked destinations; they follow main
 
 
 class FleetTests(unittest.TestCase):
@@ -81,10 +73,15 @@ class PortabilityFailureHandoffTests(unittest.TestCase):
         self.assertFalse((ROOT / '.github/workflows/runtime-compatibility.yml').exists())
         runtime = fleet.workflow_job(ROOT, 'runtime', 'ci.yml')
         self.assertIn("if: github.event_name != 'pull_request'", runtime)
-        self.assertIn('python: "3.10"', runtime)
-        self.assertIn('python: "3.15"', runtime)
-        self.assertIn('os: windows-latest', runtime)
-        self.assertIn('os: macos-latest', runtime)
+        self.assertIn("reusable-stdlib-runtime.yml@main", runtime)
+        self.assertIn('python-versions: \'["3.10"]\'', runtime)
+        self.assertIn('"os":"windows-latest","python":"3.10"', runtime)
+        self.assertIn('"os":"macos-latest","python":"3.10"', runtime)
+        self.assertNotIn("3.15", runtime)
+        portability = fleet.workflow_job(ROOT, "portability", "ci.yml")
+        self.assertIn('python-version: "3.15"', portability)
+        self.assertIn("python -S -m unittest discover -s tests -p test_sequence_readers.py -v", portability)
+        self.assertIn("os: [windows-latest, macos-latest]", portability)
 
     def test_portability_uses_the_canonical_suite_and_shared_collector(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -97,6 +94,10 @@ class PortabilityFailureHandoffTests(unittest.TestCase):
         self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]", job)
         self.assertIn("if: ${{ !cancelled() }}", job)
         self.assertIn('artifact-pattern: "junit-*"', job)
+        self.assertNotIn("junit-py3.13/", job)
+        self.assertNotIn("junit-py3.14/", job)
+        self.assertIn('fromJSON(\'["3.11", "3.12", "3.15"]\')', fleet.workflow_job(ROOT, "test", "ci.yml"))
+        self.assertNotIn("uv sync --locked", workflow)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)
         self.assertIn("contents: read", job)
