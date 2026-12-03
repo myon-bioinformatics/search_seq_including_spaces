@@ -86,10 +86,17 @@ class PortabilityFailureHandoffTests(unittest.TestCase):
         self.assertIn('os: windows-latest', runtime)
         self.assertIn('os: macos-latest', runtime)
 
-    def test_portability_collector_keeps_real_report_scope(self):
-        job = fleet.workflow_job(ROOT, "portability-identity", "ci.yml")
-        self.assertIn("needs: [runtime, portability]", job)
-        self.assertIn("if: ${{ !cancelled() && github.event_name != 'pull_request' }}", job)
+    def test_portability_uses_the_canonical_suite_and_shared_collector(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  portability-identity:", workflow)
+        portability = fleet.workflow_job(ROOT, "portability", "ci.yml")
+        self.assertIn("uv run --locked pytest tests -q --junitxml=", portability)
+        self.assertNotIn("PYTHONPATH: build/shared", portability)
+        self.assertIn('testpaths = ["tests"]', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
+        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]", job)
+        self.assertIn("if: ${{ !cancelled() }}", job)
+        self.assertIn('artifact-pattern: "junit-*"', job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)
         self.assertIn("contents: read", job)
@@ -134,7 +141,7 @@ class SharedFailureHandoffTests(unittest.TestCase):
 
     def test_all_ci_prerequisites_reach_parent_collector(self):
         job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity]", job)
+        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]", job)
         self.assertIn("if: ${{ !cancelled() }}", job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)

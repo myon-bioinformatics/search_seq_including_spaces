@@ -287,7 +287,7 @@ jobs:
           retention-days: 14
 
   failure-identity:
-    needs: [actionlint, vendor-lock, test, python-result-parity]
+    needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -296,8 +296,8 @@ jobs:
     with:
       producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.13/pytest-3.13.xml","junit-py3.14/pytest-3.14.xml","junit-py3.15/pytest-3.15.xml"]' }}
-      artifact-pattern: "junit-py*"
+      expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.13/pytest-3.13.xml","junit-py3.14/pytest-3.14.xml","junit-py3.15/pytest-3.15.xml","junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]' }}
+      artifact-pattern: "junit-*"
       output-artifact: "failure-identity"
 
   runtime:
@@ -355,10 +355,10 @@ jobs:
           prune-cache: true
       - name: Sync locked development environment
         run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
+      # The explicit provider integration wrapper in tests/ owns examples/;
+      # direct discovery would run it again without the pinned provider root.
       - name: Run portability tests with raw JUnit
-        env:
-          PYTHONPATH: build/shared
-        run: uv run --locked pytest -q --junitxml=reports/portability-${{ matrix.os }}.xml
+        run: uv run --locked pytest tests -q --junitxml=reports/portability-${{ matrix.os }}.xml
       - name: Preserve raw JUnit
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -368,19 +368,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  portability-identity:
-    needs: [runtime, portability]
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-    permissions:
-      contents: read
-      actions: read
-    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
-    with:
-      producer-failed: ${{ contains(needs.*.result, 'failure') }}
-      commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      expected-reports: '["junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]'
-      artifact-pattern: "junit-portability-*"
-      output-artifact: "portability-identity"
 
   # Existing scheduled follow-main; no manual trigger.
   follow-main:

@@ -19,3 +19,5 @@ dev = { requires-python = ">=3.11" }
 # directory on sys.path. Keep the repository root importable: `ssis.py` sits at the root and the helpers are the `seqlib` package.
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# examples/test_structure_report.py runs through the pinned-provider wrapper.
+testpaths = ["tests"]
