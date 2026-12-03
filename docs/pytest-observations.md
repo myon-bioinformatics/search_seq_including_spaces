@@ -6,7 +6,7 @@ and preserves it with the JUnit report, including when tests fail. All Python ma
 For local runs, choose a fresh destination (existing evidence is never overwritten):
 
 ```sh
-uv run --locked pytest -p vendor.xprobe_pytest --xprobe-jsonl=reports/local-001.jsonl --xprobe-repository=myon-bioinformatics/search_seq_including_spaces
+uv run --locked pytest -p vendor.xprobe_pytest --xprobe-jsonl=reports/local-001.jsonl --xprobe-repository=myon-bioinformatics/SciSeqInfSuites
 ```
 
 The vendored adapter is byte-for-byte from xprobe commit
@@ -21,7 +21,9 @@ not one final result per test. A finish record's `complete` means no observation
 were dropped; it does not mean tests passed. Missing finish means partial evidence.
 The pytest exit status is preserved. Serial pytest only; xdist is not supported.
 
-Repository identity is explicit. Commit SHA stays null until supplied from the
+Repository identity is explicit. Hosted CI uses the current `github.repository`
+identity; local runs use `myon-bioinformatics/SciSeqInfSuites`. Existing reports
+retain their original repository identity and are not rewritten. Commit SHA stays null until supplied from the
 canonical metadata producer; GitHub's environment SHA is not substituted.
 Tracebacks, captured output, marker reasons and parameter labels are omitted.
 Test names remain visible, and node hashes are not encryption. Reports are
@@ -68,7 +70,7 @@ linked by `origin_id`; this adapter does not infer causes or ingest chat history
 
 CodeQL is deliberately removed from this repository's CI. The behavior gates
 are `python -S -m unittest discover -s tests` plus the locked `uv run --locked pytest` suite on
-Python 3.10–3.14; a failed test retains its nonzero status. Workflow changes are
+Python 3.11–3.15; a failed test retains its nonzero status. Workflow changes are
 checked by the `actionlint` job in CI (the parent's shared reusable workflow).
 Docs-only changes do not trigger the CI workflow.
 

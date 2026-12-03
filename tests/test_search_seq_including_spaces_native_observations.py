@@ -49,14 +49,26 @@ def test_failure():
         encoding="utf-8")
     result = subprocess.run(
         ['uv', 'run', '--locked', '--project', str(ROOT), 'pytest', '-c', os.devnull,
-         '--xprobe-jsonl=' + str(destination), '--xprobe-repository=myon-bioinformatics/search_seq_including_spaces',
+         '--xprobe-jsonl=' + str(destination), '--xprobe-repository=myon-bioinformatics/SciSeqInfSuites',
          '--xprobe-run-id=reader-integration',
          str(suite)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 1, result.stdout + result.stderr
     text = destination.read_text(encoding='utf-8')
     receipt = pytest_receipt(text, expected_context={
-        'repository': 'myon-bioinformatics/search_seq_including_spaces',
+        'repository': 'myon-bioinformatics/SciSeqInfSuites',
         'commit_sha': None, 'report_id': 'reader-integration'})
+    # A receipt must not be attributed to the repository's former name.
+    import pytest
+    with pytest.raises(ValueError):
+        pytest_receipt(text, expected_context={
+            'repository': 'myon-bioinformatics/search_seq_including_spaces',
+            'commit_sha': None, 'report_id': 'reader-integration'})
     assert receipt['exitstatus'] == result.returncode
     assert receipt['phase_counts']['call'] == {'failed': 1}
     assert 'private' not in text
+
+
+def test_ci_uses_current_repository_identity():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert '--xprobe-repository="${{ github.repository }}"' in workflow
+    assert "--xprobe-repository=myon-bioinformatics/search_seq_including_spaces" not in workflow
