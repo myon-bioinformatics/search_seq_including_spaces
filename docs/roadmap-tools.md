@@ -576,12 +576,12 @@ python -S ssis.py protein-heavy --fasta examples/p53-canonical.fasta --templates
 ```
 
 Use the explicit pinned sibling PYTHONPATH from the [structure example](../examples/structure-report.md),
-including CCCC for acquisition and PythDRagoras #113 for rigid placement.
+including CCCC for acquisition and merged PythDRagoras #113 for rigid placement.
 The input is RCSB/wwPDB chemical component definitions, not a complete PDB
 protein structure. See https://www.wwpdb.org/data/ccd and
 https://www.rcsb.org/docs/programmatic-access/file-download-services.
 The original CIF bytes are retained by the existing verified CCCC cache.
-Each parsed template records source and SHA-256. The canonical expected
+Each parsed template records source SHA-256 and a separate parsed payload SHA-256. The canonical expected
 heavy-atom graph rejects missing/extra names, missing bonds, unknown
 connectivity and nonfinite/absent ideal coordinates. Formal bond order and
 aromatic flags are retained, not translated into a force field.

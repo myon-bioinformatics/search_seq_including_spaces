@@ -21,7 +21,7 @@ candidate integration (merged provider revisions below):
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `830bb1566b6910edb7debbaf7baffbfd38fc7de9` (merged #47) |
 | TalkCompress | `348b4cc5214d2195e7589a94a8b5cf3f8641f354` (merged #258) |
-| PythDRagoras | `2875ea3d57a704a72b29e4cd0663848c9608fcbe` (merged #111, includes #110) |
+| PythDRagoras | `dafbb2542d63f770b8c614f35dc04f0eba1d11f2` (merged #113, includes #110/#111) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
@@ -101,8 +101,18 @@ dihedrals are -120/140/180 degrees; explicit scalar or per-residue values
 can be passed to the API. Rounded bond parameters follow the scale of
 Tien et al., PeerJ 2013, doi:10.7717/peerj.80, not residue-specific force-field
 parameters. A 393-residue sequence yields 1572 backbone heavy-atom points.
+The same report now includes a separate bounded 2D schematic of the first
+up to three residues, using the existing DRAgoWing graph_figure and PSWB
+Plotly host. It reuses the actual template atom IDs and peptide edges; the
+conventional formal C=O double-line depiction uses existing parallel edge
+routing only for display. It is not a second molecular model or projection
+of the 3D coordinates. The original model, coordinates and bond list are
+unchanged. `protein_schematic_figure(model, start=..., count=...)` selects
+a window of up to 12 residues for other consumers. The same existing
+ascii_artist inventory table remains alongside the figures.
+
 It is not a folded p53, not all-atom, and cannot be passed to the current
-256-atom vacuum calculation as if physically complete. Side chains, H,
+256-atom vacuum calculation as if physically complete. Side chains are optional via the CCD bank below; H,
 terminal OXT and steric relaxation remain unimplemented. LittleBit is
 an explicitly lossy optional candidate with measured error, not a
 compression-size or scientific-accuracy claim.
@@ -119,3 +129,34 @@ suite under `python -S`. The wrapper verifies checkout HEADs and actual
 module paths, then covers both the earlier DNA/PDB examples and the
 new protein backbone and candidate regression. No standalone workflow,
 manual trigger, live RCSB request or browser screenshot is introduced.
+
+
+## Add side chains with a cached canonical CCD reference bank
+
+The standard twenty residue topologies are checked against the explicit
+CCD atom/bond rows. Source SHA-256 and parsed template SHA-256 are retained.
+H and terminal OXT are excluded. PythDRagoras #113 performs the rigid
+transfer; SSIS retains all backbone coordinates and reports anchor and
+bond residuals. This is not a folded or relaxed protein.
+
+Using the same pinned sibling PYTHONPATH:
+
+```sh
+python -S ssis.py protein-templates --fetch > bank.json
+python -S ssis.py protein-heavy --fasta examples/p53-canonical.fasta --templates bank.json
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --ccd-bank bank.json --preview-step 0.01 --preview-max-error 0.01 --out build/p53-heavy
+```
+
+Or a single explicitly network-enabled invocation on first use, followed
+by offline reuse of the CCCC source cache:
+
+```sh
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --fetch-ccd --out build/p53-heavy
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --fetch-ccd --offline --out build/p53-heavy
+```
+
+The existing 2D backbone schematic is unchanged, while the existing 3D
+graph includes the side-chain heavy atoms and original unique template
+edges. The existing native CI lane uses the same pinned six providers
+and synthetic all-20 fixture geometry; no live CCD download, validated
+rotamers, full molecular energy or browser capture is claimed by that test.

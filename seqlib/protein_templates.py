@@ -5,6 +5,7 @@ SSIS owns the residue topology, PythDRagoras owns the rigid geometry.
 """
 from hashlib import sha256
 import math
+import json
 from pathlib import Path
 import re
 from types import MappingProxyType
@@ -58,6 +59,12 @@ def residue_topology(code):
     return names,edges
 
 
+def _template_digest(template):
+    payload={k:v for k,v in template.items() if k!='template_sha256'}
+    return sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,
+                             separators=(',',':'),allow_nan=False).encode('utf-8')).hexdigest()
+
+
 def _validate_template(template,code):
     if not isinstance(template,dict) or template.get('schema')!='ccd-residue-template/1':
         raise ValueError('invalid CCD residue template')
@@ -97,6 +104,8 @@ def _validate_template(template,code):
             raise ValueError('CCD bond distance outside broad structural guard')
     if found!=expected:
         raise ValueError('incomplete canonical CCD connectivity')
+    if template.get('template_sha256')!=_template_digest(template):
+        raise ValueError('CCD parsed template digest mismatch')
     return template
 
 
@@ -141,6 +150,7 @@ def parse_ccd_template(text,code,*,source='explicit CCD text'):
     template={'schema':'ccd-residue-template/1','code':code,'residue':residue,
               'source':source,'source_sha256':sha256(text.encode('utf-8')).hexdigest(),
               'atoms':atoms,'bonds':bonds}
+    template['template_sha256']=_template_digest(template)
     return _validate_template(template,code)
 
 
@@ -237,7 +247,8 @@ def ideal_protein_heavy(sequence,bank,*,phi_deg=-120.,psi_deg=140.,omega_deg=180
             model['atoms'].append({'id':identity,'chain':'A','residue':template['residue'],
                                     'residue_id':str(i),'name':name,'element':atoms[name]['element'],
                                     'coordinate_status':'idealized',
-                                    'template_sha256':template['source_sha256'],
+                                    'template_sha256':template['template_sha256'],
+                                    'source_sha256':template['source_sha256'],
                                     'template_stereo':atoms[name]['stereo']})
         deviations=[]
         for bond in template['bonds']:
@@ -258,7 +269,7 @@ def ideal_protein_heavy(sequence,bank,*,phi_deg=-120.,psi_deg=140.,omega_deg=180
     model.update(schema='ideal-protein-heavy/1',
                  template_bond_details=[{'atoms':edge,**details[_edge(*edge)]}
                                         for edge in model['template_bonds']],
-                 ccd_sources={c:{k:templates[c][k] for k in ('residue','source','source_sha256')}
+                 ccd_sources={c:{k:templates[c][k] for k in ('residue','source','source_sha256','template_sha256')}
                               for c in sorted(set(sequence))},
                  placement_diagnostics=diagnostics,
                  max_anchor_error_angstrom=max_anchor_error_angstrom,
