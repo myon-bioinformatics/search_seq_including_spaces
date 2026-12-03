@@ -11,20 +11,22 @@ from html import escape
 import json
 from pathlib import Path
 
-from seqlib.structure_tools import parse_structure, structure_graph, structure_backbone_paths, structure_observations
+from seqlib.structure_tools import structure_graph, structure_backbone_paths
+from seqlib.structure_cache import load_structure_record
 
 
-def build_report(record, *, model=None, parameters=None, allow_partial=False):
+def build_report(record, *, model=None, parameters=None, allow_partial=False,
+                 parsed_cache=None):
     from ascii_artist import render_table
     from dragowing import structure_figure
     from pysaiyanweboo import plotly_figure, remote_scripts, render_document
 
-    if record.get('schema') != 'structure-download/1':
-        raise ValueError('expected SSIS structure-download/1')
-    structure = parse_structure(record['text'], format=record['format'])
-    if structure['source_sha256'] != record['sha256']:
-        raise ValueError('source coordinate SHA-256 mismatch')
-    observations = structure_observations(record['text'], format=record['format'])
+    codecs = {}
+    if parsed_cache is not None:
+        from talkcompress import pack_numeric_rows, unpack_numeric_rows
+        codecs = dict(pack_rows=pack_numeric_rows, unpack_rows=unpack_numeric_rows)
+    structure, observations, _cache_hit = load_structure_record(
+        record, cache=parsed_cache, **codecs)
     graph = structure_graph(structure, model=model, cutoff=3.0, top=100)
     zero = {(a['model'], a['source_atom_id'], a['chain'], a['residue_id'], a['name'], a['altloc'])
             for a in observations['zero_occupancy_atoms']}
@@ -120,15 +122,18 @@ def main():
     parser.add_argument('--model')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
+    parsed_cache = None
     if args.pdb:
         from cacherecycle import BinaryCache
+        parsed_cache = BinaryCache(args.cache / 'parsed', max_bytes=16*1024*1024)
         record = acquire_pdb(args.pdb, BinaryCache(args.cache, max_bytes=8*1024*1024),
                              offline=args.offline, format=args.format)
     else:
         record = json.loads(args.receipt.read_text(encoding='utf-8'))
     parameters = json.loads(args.parameters.read_text(encoding='utf-8')) if args.parameters else None
     graph, paths, figure, table, page = build_report(record, model=args.model,
-                                                   parameters=parameters, allow_partial=args.allow_partial)
+                                                   parameters=parameters, allow_partial=args.allow_partial,
+                                                   parsed_cache=parsed_cache)
     observations = graph.pop('observations')
     evaluation = graph.pop('vacuum_evaluation', None)
     args.out.mkdir(parents=True, exist_ok=True)

@@ -12,21 +12,22 @@ There is no new renderer or mandatory runtime dependency.
 ## Reproduce with explicit sibling checkouts
 
 From the SSIS checkout, use the following exact provider revisions for the
-candidate integration (DRAgoWing #130 candidate, not yet a verified merged pin;
-replace it with the verified merged commit before production use):
+candidate integration (candidate providers #130, #47 and #258, not yet verified merged pins;
+replace them with the verified merged commits before production use):
 
 | Repository | Revision |
 | --- | --- |
 | DRAgoWing | `1b3c0e5a097449836519fc8bbe94ea91581a9e96` |
-| ascii_artist | `40606a5438968a31f3d5c171e3a206f627c4d799` |
+| ascii_artist | `ac8f169fee7da8a789ce57e08f998555c5eb23e1` |
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `34e8bae395a4bbfcfc7d95b3f0d1c9c1a75c1486` (candidate #47) |
+| TalkCompress | `8004593af97b703dfb2b7069f31099f14c79cd42` (candidate #258) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
 
 ```sh
-PYTHONPATH="$PWD:$PWD/../DRAgoWing:$PWD/../ascii_artist:$PWD/../PySaiyanWeBoo:$PWD/../CaChereCyCle" python -S examples/structure_report.py --pdb 3KMD --out build/3kmd
+PYTHONPATH="$PWD:$PWD/../DRAgoWing:$PWD/../ascii_artist:$PWD/../PySaiyanWeBoo:$PWD/../CaChereCyCle:$PWD/../TalkCompress" python -S examples/structure_report.py --pdb 3KMD --out build/3kmd
 ```
 
 Open `build/3kmd/structure.html` in a browser with the existing PSWB Plotly CDN
@@ -41,7 +42,7 @@ structure inference or chemical bonds are generated.
 ## Opt-in integration check
 
 ```sh
-PYTHONPATH="$PWD:$PWD/../DRAgoWing:$PWD/../ascii_artist:$PWD/../PySaiyanWeBoo" \
+PYTHONPATH="$PWD:$PWD/../DRAgoWing:$PWD/../ascii_artist:$PWD/../PySaiyanWeBoo:$PWD/../CaChereCyCle:$PWD/../TalkCompress" \
   python -S -m unittest discover -s examples -p test_structure_report.py -v
 ```
 
@@ -51,4 +52,4 @@ substitute and does not check WebGL rendering or the live PDB download.
 
 ## One-command cache and optional vacuum
 
-With the pinned CCCC candidate, `--pdb 3KMD` obtains mmCIF through SSIS Client and keeps the exact response bytes in `.cache/structures/*.ccz` (no intermediate text file). `--offline` prohibits network on a cache miss. Legacy PDB via `--format pdb` retains raw REMARK/SEQRES records; mmCIF unobserved/zero-occupancy category rows are retained in observations.json. An absent declaration never proves complete coordinates. Zero or unknown occupancy is excluded from guide selection; the all-atoms view includes the deposited coordinates with a warning. Missing coordinates are not reconstructed. `--parameters forcefield.json` evaluates the existing SSIS vacuum kernel with explicit aligned sites only (256 atom limit); declared missingness requires review and explicit `--allow-partial`, zero or unknown occupancy requires resolution. No inferred forcefield or full p53 vacuum claim. Output JSON/HTML are report artifacts, not source caches. The compact binary cache stores source text losslessly, not yet a parsed coordinate-array cache.
+With the pinned CCCC candidate, `--pdb 3KMD` obtains mmCIF through SSIS Client and keeps the exact response bytes in `.cache/structures/*.ccz` (no intermediate text file). `--offline` prohibits network on a cache miss. Legacy PDB via `--format pdb` retains raw REMARK/SEQRES records; mmCIF unobserved/zero-occupancy category rows are retained in observations.json. An absent declaration never proves complete coordinates. Zero or unknown occupancy is excluded from guide selection; the all-atoms view includes the deposited coordinates with a warning. Missing coordinates are not reconstructed. `--parameters forcefield.json` evaluates the existing SSIS vacuum kernel with explicit aligned sites only (256 atom limit); declared missingness requires review and explicit `--allow-partial`, zero or unknown occupancy requires resolution. No inferred forcefield or full p53 vacuum claim. Output JSON/HTML are report artifacts, not source caches. The source binary cache retains exact downloaded bytes. In addition, the parsed cache under .cache/structures/parsed uses TalkCompress TNR1 binary64 rows and CCCC CCZ1 storage. SSIS keeps atom metadata, source hash, unit and missingness separately, linked to the coordinate packet by SHA-256. On a valid cache hit both source parsing and missingness scanning are bypassed. The original bytes are still checked; this is not a claim of zero-copy loading or measured speed/size savings. Corrupt or missing referenced packets fail closed. Update the parsed cache schema when parser semantics change.

@@ -77,3 +77,23 @@ class StructureReportTest(unittest.TestCase):
         self.assertEqual(graph['observations']['zero_occupancy_atoms'][0]['source_atom_id'], '1')
         with self.assertRaisesRegex(ValueError, 'occupancy'):
             build_report(zero, parameters=parameters, allow_partial=True)
+
+
+    def test_parsed_cache_reuses_exact_numeric_rows_without_reparse(self):
+        from cacherecycle import BinaryCache
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        source = '\n'.join([pdb_line(1, 'CA', 'ALA', 'A', 1, -0., 0.),
+                            pdb_line(2, 'CA', 'GLY', 'A', 2, 3.8, 0.)]) + '\n'
+        record = dict(schema='structure-download/1', id='fixture', format='pdb',
+                      text=source, source='fixture',
+                      sha256=hashlib.sha256(source.encode()).hexdigest())
+        with TemporaryDirectory() as root:
+            cache = BinaryCache(root)
+            initial = build_report(record, parsed_cache=cache)
+            with patch('seqlib.structure_cache.parse_structure', side_effect=AssertionError('reparse')), \
+                    patch('seqlib.structure_cache.structure_observations', side_effect=AssertionError('rescan')):
+                repeated = build_report(record, parsed_cache=cache)
+            self.assertEqual(initial, repeated)
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                build_report(dict(record, sha256='wrong'), parsed_cache=cache)
