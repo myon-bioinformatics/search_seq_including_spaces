@@ -2,7 +2,8 @@
 
 Run with explicit sibling checkouts on PYTHONPATH, as documented in
 examples/structure-report.md. Input is an SSIS structure-download/1 receipt;
-the example itself never fetches network data or invents coordinates.
+or an explicitly requested PDB ID using the existing SSIS acquisition client.
+No invented coordinates.
 """
 import argparse
 from collections import Counter
@@ -10,10 +11,10 @@ from html import escape
 import json
 from pathlib import Path
 
-from seqlib.structure_tools import parse_structure, structure_graph, structure_backbone_paths
+from seqlib.structure_tools import parse_structure, structure_graph, structure_backbone_paths, structure_observations
 
 
-def build_report(record, *, model=None):
+def build_report(record, *, model=None, parameters=None, allow_partial=False):
     from ascii_artist import render_table
     from dragowing import structure_figure
     from pysaiyanweboo import plotly_figure, remote_scripts, render_document
@@ -23,8 +24,26 @@ def build_report(record, *, model=None):
     structure = parse_structure(record['text'], format=record['format'])
     if structure['source_sha256'] != record['sha256']:
         raise ValueError('source coordinate SHA-256 mismatch')
+    observations = structure_observations(record['text'], format=record['format'])
     graph = structure_graph(structure, model=model, cutoff=3.0, top=100)
+    zero = {(a['model'], a['source_atom_id'], a['chain'], a['residue_id'], a['name'], a['altloc'])
+            for a in observations['zero_occupancy_atoms']}
+    for atom in graph['nodes']:
+        if atom['type'] == 'Atom' and tuple(atom[k] for k in ('model', 'source_atom_id', 'chain', 'residue_id', 'name', 'altloc')) in zero:
+            atom['observation_status'] = 'zero-occupancy'
     paths = structure_backbone_paths(graph)
+    evaluation = None
+    if parameters is not None:
+        from seqlib.vacuum_model import vacuum_evaluate
+        if observations['zero_occupancy_atoms'] or observations['unknown_occupancy_atoms']:
+            raise ValueError('resolve zero/unknown occupancy before vacuum evaluation')
+        if observations['declarations'] and not allow_partial:
+            raise ValueError('deposited missingness records require review; use --allow-partial for the observed subset')
+        evaluation = vacuum_evaluate(structure, parameters, model=graph['model'])
+        evaluation['observation_scope'] = 'explicit parameterized observed atoms only; no reconstruction'
+    graph['observations'] = observations
+    if evaluation is not None:
+        graph['vacuum_evaluation'] = evaluation
     figure = structure_figure(graph, group_by='chain', backbone_paths=paths)
     atom_counts = Counter(a['chain'] for a in graph['nodes'] if a['type'] == 'Atom')
     guide_counts = Counter((p['chain'], p['kind']) for p in paths for _ in p['atom_ids'])
@@ -59,6 +78,12 @@ def build_report(record, *, model=None):
             'Guides use measured C-alpha or sugar C4-prime positions, not inferred bonds, '
             'base pairs or secondary-structure ribbons. Contacts are geometric candidates.</p>'
             f'<pre>{escape(table)}</pre>'
+            f'<p>Missingness declaration records: {len(observations["declarations"])}; '
+            f'zero occupancy atom rows: {len(observations["zero_occupancy_atoms"])}; '
+            f'unknown occupancy rows: {len(observations["unknown_occupancy_atoms"])}. '
+            'See observations.json. Zero occupancy points are not used as guides. '
+            'Atom view includes deposited points, not necessarily observed atoms.</p>'
+            + ('<p>Vacuum calculation: explicit parameterized observed subset.</p>' if evaluation is not None else '<p>Vacuum calculation: not requested.</p>')
             + plotly_figure(figure, div_id='structure', height=650)
             + f'<p>Source: {escape(str(record["source"]))} · SHA-256: '
               f'{escape(graph["source_sha256"])}</p>')
@@ -67,18 +92,46 @@ def build_report(record, *, model=None):
     return graph, paths, figure, table, page
 
 
+def acquire_pdb(identifier, cache, *, offline=False, format='cif'):
+    from seqlib.acquisition import Client
+    def unavailable(*args, **kwargs):
+        raise ValueError('offline structure cache miss')
+    client = Client(cache=cache, **({'transport': unavailable} if offline else {}))
+    return client.structure(identifier, format=format)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('receipt', type=Path)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('receipt', nargs='?', type=Path)
+    inputs.add_argument('--pdb')
+    parser.add_argument('--cache', type=Path, default=Path('.cache/structures'))
+    parser.add_argument('--format', choices=('cif', 'pdb'), default='cif')
+    parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--parameters', type=Path, help='explicit vacuum-forcefield/1')
+    parser.add_argument('--allow-partial', action='store_true', help='evaluate the explicitly parameterized observed subset only')
     parser.add_argument('--model')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    record = json.loads(args.receipt.read_text(encoding='utf-8'))
-    graph, paths, figure, table, page = build_report(record, model=args.model)
+    if args.pdb:
+        from cacherecycle import BinaryCache
+        record = acquire_pdb(args.pdb, BinaryCache(args.cache, max_bytes=8*1024*1024),
+                             offline=args.offline, format=args.format)
+    else:
+        record = json.loads(args.receipt.read_text(encoding='utf-8'))
+    parameters = json.loads(args.parameters.read_text(encoding='utf-8')) if args.parameters else None
+    graph, paths, figure, table, page = build_report(record, model=args.model,
+                                                   parameters=parameters, allow_partial=args.allow_partial)
+    observations = graph.pop('observations')
+    evaluation = graph.pop('vacuum_evaluation', None)
     args.out.mkdir(parents=True, exist_ok=True)
-    for name, value in (('graph.json', graph), ('backbone.json', paths), ('figure.json', figure)):
+    for name, value in (('graph.json', graph), ('backbone.json', paths), ('figure.json', figure), ('observations.json', observations)):
         (args.out / name).write_text(json.dumps(value, ensure_ascii=False, allow_nan=False,
                                               indent=2) + '\n', encoding='utf-8')
+    if evaluation is not None:
+        (args.out / 'vacuum.json').write_text(json.dumps(evaluation, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8')
+    else:
+        (args.out / 'vacuum.json').unlink(missing_ok=True)
     (args.out / 'chains.txt').write_text(table + '\n', encoding='utf-8')
     (args.out / 'structure.html').write_text(page, encoding='utf-8')
 

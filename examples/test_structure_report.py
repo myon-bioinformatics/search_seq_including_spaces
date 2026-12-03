@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from structure_report import build_report
+from structure_report import build_report, acquire_pdb
 
 
 def pdb_line(i, atom, res, chain, number, x, y):
@@ -33,3 +33,16 @@ class StructureReportTest(unittest.TestCase):
                          {'A', 'E', 'F'})
         with self.assertRaises(ValueError):
             build_report(dict(record, sha256='wrong'))
+
+
+    def test_offline_cache_hit_and_miss(self):
+        from cacherecycle import BinaryCache
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as root:
+            cache = BinaryCache(root)
+            url = 'https://files.rcsb.org/download/3KMD.cif'
+            cache[hashlib.sha256(url.encode()).hexdigest()] = b'data_fixture\n'
+            result = acquire_pdb('3KMD', cache, offline=True)
+            self.assertEqual(result['text'], 'data_fixture\n')
+            with self.assertRaises(ValueError):
+                acquire_pdb('1CRN', cache, offline=True)
