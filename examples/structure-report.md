@@ -101,6 +101,16 @@ dihedrals are -120/140/180 degrees; explicit scalar or per-residue values
 can be passed to the API. Rounded bond parameters follow the scale of
 Tien et al., PeerJ 2013, doi:10.7717/peerj.80, not residue-specific force-field
 parameters. A 393-residue sequence yields 1572 backbone heavy-atom points.
+The same report now includes a separate bounded 2D schematic of the first
+up to three residues, using the existing DRAgoWing graph_figure and PSWB
+Plotly host. It reuses the actual template atom IDs and peptide edges; the
+conventional formal C=O double-line depiction uses existing parallel edge
+routing only for display. It is not a second molecular model or projection
+of the 3D coordinates. The original model, coordinates and bond list are
+unchanged. `protein_schematic_figure(model, start=..., count=...)` selects
+a window of up to 12 residues for other consumers. The same existing
+ascii_artist inventory table remains alongside the figures.
+
 It is not a folded p53, not all-atom, and cannot be passed to the current
 256-atom vacuum calculation as if physically complete. Side chains, H,
 terminal OXT and steric relaxation remain unimplemented. LittleBit is
