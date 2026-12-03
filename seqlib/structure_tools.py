@@ -57,7 +57,7 @@ def _tokens(text):
                 yield line[start:index],False
 
 
-def _cif_rows(text):
+def _cif_rows(text, categories=('_atom_site.',)):
     tokens=iter(_tokens(text));pending=None;blocks=0
     while True:
         token=pending if pending is not None else next(tokens,None)
@@ -73,8 +73,8 @@ def _cif_rows(text):
             while token is not None and not token[1] and token[0].startswith('_'):
                 names.append(token[0]);token=next(tokens,None)
             if not names or len(set(names))!=len(names): raise ValueError('invalid CIF loop fields')
-            atom_loop=any(name.startswith('_atom_site.') for name in names)
-            if atom_loop and not all(name.startswith('_atom_site.') for name in names): raise ValueError('mixed atom-site loop')
+            category=next((prefix for prefix in categories if any(name.startswith(prefix) for name in names)), None)
+            if category and not all(name.startswith(category) for name in names): raise ValueError('mixed selected CIF loop')
             row=[]
             while token is not None:
                 value,quoted=token
@@ -84,7 +84,7 @@ def _cif_rows(text):
                     pending=token;break
                 row.append(value)
                 if len(row)==len(names):
-                    if atom_loop: yield dict(zip(names,row))
+                    if category: yield dict(zip(names,row))
                     row=[]
                 token=next(tokens,None)
             if row: raise ValueError('incomplete CIF loop row')
@@ -247,3 +247,144 @@ def structure_graph(structure, *, model=None, cutoff=4.0, top=100):
     return {'schema': 'structure-graph/1', 'source_sha256': structure['source_sha256'], 'model': model,
             'unit': 'angstrom', 'cutoff_angstrom': cutoff, 'contact_count': report['contact_count'],
             'omitted_contacts': report['omitted_contacts'], 'nodes': nodes, 'edges': edges}
+
+
+def structure_backbone_paths(graph):
+    """Observed polymer guide paths using C-alpha or sugar C4' coordinates.
+
+    These are display guides, not chemical bonds or secondary structure.
+    Do not bridge missing/ambiguous representatives, insertion codes, gaps in
+    deposited residue numbering, alternate conformations or large distances.
+    Return original graph atom IDs; no new coordinates are generated.
+    """
+    if graph.get('schema') != 'structure-graph/1' or graph.get('unit') != 'angstrom':
+        raise ValueError('expected structure-graph/1 in angstrom')
+    amino = frozenset('ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TRP TYR VAL'.split())
+    dna = frozenset(('DA', 'DC', 'DG', 'DT', 'DI', 'DU'))
+    rna = frozenset(('A', 'C', 'G', 'U', 'I'))
+    chains = defaultdict(dict)
+    seen = set()
+    for atom in graph['nodes']:
+        if atom['type'] != 'Atom':
+            continue
+        if atom['id'] in seen:
+            raise ValueError('duplicate atom ID')
+        seen.add(atom['id'])
+        if atom.get('hetero'):
+            continue
+        if atom['model'] != graph['model']:
+            raise ValueError('mixed coordinate models')
+        key = (atom['residue_id'], atom['residue'])
+        chains[atom['chain']].setdefault(key, []).append(atom)
+
+    paths = []
+    for chain, residues in chains.items():
+        run = []
+        previous = None
+
+        def flush():
+            if run:
+                paths.append({'chain': chain, 'kind': run[0][0],
+                              'atom_ids': [item[2]['id'] for item in run]})
+                run.clear()
+
+        for (residue_id, residue), atoms in residues.items():
+            kind = ('protein' if residue in amino else 'dna' if residue in dna
+                    else 'rna' if residue in rna else None)
+            marker = 'CA' if kind == 'protein' else "C4'"
+            candidates = [a for a in atoms if a['name'] == marker
+                          and a.get('observation_status') not in ('zero-occupancy', 'unknown-occupancy')]
+            blank = [a for a in candidates if not a['altloc']]
+            choices = blank if blank else candidates
+            if (kind is None or not re.fullmatch(r'-?[0-9]+', residue_id)
+                    or len(choices) != 1):
+                flush()
+                previous = None
+                continue
+            atom = choices[0]
+            point = tuple(atom[k] for k in 'xyz')
+            if not all(math.isfinite(v) for v in point):
+                raise ValueError('nonfinite guide coordinate')
+            number = int(residue_id)
+            current = (kind, number, atom, point)
+            if previous is not None:
+                old_kind, old_number, old_atom, old_point = previous
+                incompatible = (old_atom['altloc'] and atom['altloc']
+                                and old_atom['altloc'] != atom['altloc'])
+                limit = 5.0 if kind == 'protein' else 9.0
+                if (old_kind != kind or number != old_number + 1 or incompatible
+                        or not 0 < math.dist(old_point, point) <= limit):
+                    flush()
+            run.append(current)
+            previous = current
+        flush()
+    return paths
+
+
+def structure_observations(text, *, format='cif'):
+    """Preserve deposited missingness evidence, never invent atom positions.
+
+    mmCIF: retain the complete selected unobserved/zero-occupancy category
+    rows. PDB: retain each applicable REMARK line verbatim (including model
+    ranges and headers; no guess at ambiguous legacy record columns).
+    Actual coordinate occupancies are checked independently. Absence of a
+    declaration is not proof of a complete model; hydrogens, modified
+    residues and biological assembly coverage are not inferred.
+    """
+    if format not in ('cif', 'pdb'):
+        raise ValueError('format must be cif or pdb')
+    declarations, zero, unknown, seqres = [], [], [], []
+    counts = Counter()
+
+    def occupancy(identity, raw):
+        if raw in ('', '.', '?', None):
+            unknown.append(identity)
+            return
+        value = float(raw)
+        if not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError('occupancy must be finite in [0,1]')
+        if value == 0:
+            zero.append(identity)
+
+    if format == 'pdb':
+        model = '1'
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.startswith('MODEL '):
+                model = line[10:14].strip()
+            if line.startswith('SEQRES '):
+                seqres.append(line)
+            if line[:10] in ('REMARK 465', 'REMARK 470', 'REMARK 475', 'REMARK 480'):
+                code = line[7:10]
+                declarations.append({'record': 'REMARK ' + code, 'line': number, 'raw': line})
+                counts[code] += 1
+            if line[:6].strip() in ('ATOM', 'HETATM'):
+                occupancy({'model': model, 'source_atom_id': line[6:11].strip(),
+                           'chain': line[21:22].strip(), 'residue_id': line[22:27].strip(),
+                           'name': line[12:16].strip(), 'altloc': line[16:17].strip()},
+                          line[54:60].strip())
+    else:
+        prefixes = ('_atom_site.', '_pdbx_unobs_or_zero_occ_residues.',
+                    '_pdbx_unobs_or_zero_occ_atoms.')
+        for row in _cif_rows(text, prefixes):
+            first = next(iter(row))
+            if first.startswith('_atom_site.'):
+                def get(*names, default=''):
+                    return next((row['_atom_site.' + name] for name in names
+                                 if row.get('_atom_site.' + name) not in (None, '.', '?')), default)
+                occupancy({'model': get('pdbx_PDB_model_num', default='1'),
+                           'source_atom_id': get('id'), 'chain': get('auth_asym_id', 'label_asym_id'),
+                           'residue_id': get('auth_seq_id', 'label_seq_id') + get('pdbx_PDB_ins_code'),
+                           'name': get('auth_atom_id', 'label_atom_id'), 'altloc': get('label_alt_id')},
+                          get('occupancy'))
+            else:
+                prefix = first.split('.', 1)[0] + '.'
+                flag = row.get(prefix + 'occupancy_flag')
+                status = {'1': 'unobserved', '0': 'zero-occupancy'}.get(flag, 'unknown')
+                declarations.append({'record': prefix[:-1], 'status': status, 'fields': row})
+                counts[status] += 1
+    return {'schema': 'structure-observations/1', 'format': format,
+            'source_sha256': hashlib.sha256(text.encode()).hexdigest(),
+            'declarations': declarations, 'declaration_counts': dict(counts),
+            'zero_occupancy_atoms': zero, 'unknown_occupancy_atoms': unknown,
+            'seqres_records': seqres,
+            'scope': 'all deposited models; coordinate completeness not inferred'}

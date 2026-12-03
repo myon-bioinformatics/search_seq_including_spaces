@@ -417,6 +417,12 @@ def add_commands(groups):
     candidates.add_argument('--targets', help='optional sequence file for approximate representative selection')
     candidates.add_argument('--rank', type=int)
     candidates.set_defaults(handler=run_candidates)
+    helix = groups.add_parser('dna-helix', help='ideal DNA double-helix residue guides without PDB')
+    helix.add_argument('sequence', help='uppercase DNA in 5-to-3 order')
+    helix.add_argument('--radius-angstrom', type=float, default=10.)
+    helix.add_argument('--rise-angstrom', type=float, default=3.4)
+    helix.add_argument('--bases-per-turn', type=float, default=10.5)
+    helix.set_defaults(handler=run_dna_helix)
     structure = groups.add_parser('structure', help='bounded PDB/mmCIF coordinate geometry')
     structure.add_argument('file')
     structure.add_argument('--input-format', choices=('cif', 'pdb'), default='cif')
@@ -582,6 +588,13 @@ def run_pair_reference(args):
             sites, low, high, coulomb_scale=cscale, lj_scale=lscale
         )
     return dump(report), 0
+
+
+def run_dna_helix(args):
+    from seqlib.ideal_dna import ideal_dna_helix
+    return dump(ideal_dna_helix(args.sequence, radius_angstrom=args.radius_angstrom,
+                               rise_angstrom=args.rise_angstrom,
+                               bases_per_turn=args.bases_per_turn)), 0
 
 
 def run_structure(args):
