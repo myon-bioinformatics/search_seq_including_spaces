@@ -74,6 +74,22 @@ class FleetTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
 
+
+
+class PortabilityFailureHandoffTests(unittest.TestCase):
+    def test_portability_collector_keeps_real_report_scope(self):
+        job = fleet.workflow_job(ROOT, "portability-identity", "runtime-compatibility.yml")
+        self.assertIn("needs: [runtime, portability]", job)
+        self.assertIn("if: ${{ !cancelled() && github.event_name != 'pull_request' }}", job)
+        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
+        self.assertIn("reusable-junit-identity.yml@main", job)
+        self.assertIn("contents: read", job)
+        self.assertIn("actions: read", job)
+        self.assertNotIn(": write", job)
+        self.assertIn("junit-portability-windows-latest/portability-windows-latest.xml", job)
+        self.assertIn("junit-portability-macos-latest/portability-macos-latest.xml", job)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -97,3 +113,15 @@ class ScriptsDescribeThemselves(unittest.TestCase):
 
     def test_no_top_level_vendor_package_imports(self):
         assert fleet.check_no_vendor_package_imports(ROOT) == []
+
+
+class SharedFailureHandoffTests(unittest.TestCase):
+    def test_all_ci_prerequisites_reach_parent_collector(self):
+        job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
+        self.assertIn("needs: [actionlint, vendor-lock, test]", job)
+        self.assertIn("if: ${{ !cancelled() }}", job)
+        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
+        self.assertIn("reusable-junit-identity.yml@main", job)
+        self.assertIn("contents: read", job)
+        self.assertIn("actions: read", job)
+        self.assertNotIn(": write", job)
