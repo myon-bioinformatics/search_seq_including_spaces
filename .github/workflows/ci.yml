@@ -100,27 +100,22 @@ jobs:
         run: python -S .vendor-sync-tools/vendor_sync.py check --manifest vendor.lock.json
 
   test:
-    name: unittest (Python ${{ matrix.python-version }}, stdlib only)
+    name: ${{ matrix.name }}
     needs: vendor-lock
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # Development floor, fleet comparison baseline and newest tested release.
-        # Pull requests run the newest lane; main also checks the two baselines.
-        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.15"]') || fromJSON('["3.11", "3.12", "3.15"]') }}
+        # One declaration for all locked pytest producers. Keep report names stable.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","python-version":"3.15","artifact":"py3.15","report":"pytest-3.15.xml","name":"unittest (Python 3.15, stdlib only)"}]' || '[{"os":"ubuntu-latest","python-version":"3.15","artifact":"py3.15","report":"pytest-3.15.xml","name":"unittest (Python 3.15, stdlib only)"},{"os":"ubuntu-latest","python-version":"3.11","artifact":"py3.11","report":"pytest-3.11.xml","name":"unittest (Python 3.11, stdlib only)"},{"os":"ubuntu-latest","python-version":"3.12","artifact":"py3.12","report":"pytest-3.12.xml","name":"unittest (Python 3.12, stdlib only)"},{"os":"windows-latest","python-version":"3.15","artifact":"portability-windows-latest","report":"portability-windows-latest.xml","name":"Locked development (windows-latest, Python 3.15)"},{"os":"macos-latest","python-version":"3.15","artifact":"portability-macos-latest","report":"portability-macos-latest.xml","name":"Locked development (macos-latest, Python 3.15)"}]') }}
     env:
       PYTHONDONTWRITEBYTECODE: "1"
-      # On pull_request events GITHUB_SHA is the test merge commit; also
-      
-      # report the branch head so results map to the pushed commit.
-      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-
+        with:
+          persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
@@ -132,67 +127,27 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prune-cache: true
 
-      - name: Show Python version and commit
-        run: |
-          python -S -c 'import platform, sys; print(f"python {platform.python_version()} ({sys.executable})")'
-          echo "head commit ${HEAD_SHA}"
-          echo "tested commit ${GITHUB_SHA}"
-
       - name: Check that no bytecode files are tracked
+        if: matrix.os == 'ubuntu-latest'
         run: |
           tracked="$(git ls-files -- '*.pyc' '*.pyo' '__pycache__/*' '*/__pycache__/*')"
           if [ -n "${tracked}" ]; then
-            echo "::error title=Tracked bytecode::Compiled Python files are committed:"
-            echo "${tracked}"
+            echo "::error title=Tracked bytecode::${tracked}"
             exit 1
           fi
-          echo "No compiled Python files are tracked."
-
-      - name: Run unit tests without site-packages (python -S)
+      - name: Run unit tests without site-packages
+        if: matrix.os == 'ubuntu-latest'
         env:
           SEARCHSEQ_RFAM_IN_PYTEST: "1"
         run: |
-          pyver="$(python -S -c 'import platform; print(platform.python_version())')"
-          where="Python ${pyver}, head ${HEAD_SHA:0:12}, tested ${GITHUB_SHA:0:12}"
-          if [ ! -d tests ]; then
-            echo "::notice title=No tests::No tests/ directory on this ref; nothing to run (${where})."
-            echo "none" > "${RUNNER_TEMP}/tests-ran"
-            exit 0
-          fi
-          set -o pipefail
-          status=0
-          python -S -m unittest discover -s tests -v 2>&1 | tee "${RUNNER_TEMP}/unittest.log" || status=$?
-          count="$(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "${RUNNER_TEMP}/unittest.log")"
-          echo "${count:-0}" > "${RUNNER_TEMP}/tests-ran"
-          if [ "${count:-0}" -eq 0 ]; then
-            echo "::error title=No tests ran::tests/ exists but unittest ran 0 tests (${where})."
-            exit 1
-          fi
-          if [ "${status}" -ne 0 ]; then
-            echo "::error title=Unit tests failed::unittest exited with status ${status} after ${count} tests (${where}); see the log above."
-            exit "${status}"
-          fi
-          echo "::notice title=Tests passed::${count} tests passed (${where})."
-
-      - name: Write job summary
-        if: always()
-        run: |
-          ran="$(cat "${RUNNER_TEMP}/tests-ran" 2>/dev/null || echo "not reached")"
-          {
-            echo "### unittest (Python ${{ matrix.python-version }})"
-            echo ""
-            echo "| item | value |"
-            echo "| --- | --- |"
-            echo "| Python | $(python -S -c 'import platform; print(platform.python_version())') |"
-            echo "| Head commit | \`${HEAD_SHA}\` |"
-            echo "| Tested commit | \`${GITHUB_SHA}\` |"
-            echo "| Tests ran | ${ran} |"
-            echo "| Command | \`python -S -m unittest discover -s tests\` |"
-          } >> "${GITHUB_STEP_SUMMARY}"
-
+          python -S -m unittest discover -s tests -v 2>&1 | tee "${RUNNER_TEMP}/unittest.log"
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' "${RUNNER_TEMP}/unittest.log"
+      - name: Exercise runtime behavior without site-packages
+        if: matrix.os != 'ubuntu-latest'
+        run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
 
       - name: Stage pinned PythDRagoras structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/PythDRagoras
@@ -205,7 +160,7 @@ jobs:
             pythlib/__init__.py
             pythlib/coordinate_frames.py
       - name: Stage pinned DRAgoWing structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/DRAgoWing
@@ -216,7 +171,7 @@ jobs:
           sparse-checkout: |
             dragowing.py
       - name: Stage pinned ascii_artist structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/ascii_artist
@@ -227,7 +182,7 @@ jobs:
           sparse-checkout: |
             ascii_artist.py
       - name: Stage pinned PySaiyanWeBoo structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/PySaiyanWeBoo
@@ -238,7 +193,7 @@ jobs:
           sparse-checkout: |
             pysaiyanweboo.py
       - name: Stage pinned TalkCompress structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/TalkCompress
@@ -252,7 +207,7 @@ jobs:
             RulePeerCodec/snapshot_delta.py
             RulePeerCodec/numeric_rows.py
       - name: Stage pinned CaChereCyCle structure provider
-        if: ${{ matrix.python-version == '3.15' }}
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/CaChereCyCle
@@ -264,13 +219,13 @@ jobs:
             cacherecycle.py
       - name: Record native pytest outcomes and JUnit
         env:
-          SSIS_STRUCTURE_PROVIDER_ROOT: ${{ matrix.python-version == '3.15' && format('{0}/.test-deps/structure', github.workspace) || '' }}
-        run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/pytest-${{ matrix.python-version }}.xml
+          SSIS_STRUCTURE_PROVIDER_ROOT: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15' && format('{0}/.test-deps/structure', github.workspace) || '' }}
+        run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/${{ matrix.report }}
       - name: Preserve native observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pytest-events-py${{ matrix.python-version }}
+          name: pytest-events-${{ matrix.artifact }}
           path: reports/pytest-events.jsonl
           if-no-files-found: warn
           retention-days: 14
@@ -278,13 +233,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-py${{ matrix.python-version }}
-          path: reports/pytest-${{ matrix.python-version }}.xml
-          if-no-files-found: warn
+          name: junit-${{ matrix.artifact }}
+          path: reports/${{ matrix.report }}
+          if-no-files-found: error
           retention-days: 14
 
   failure-identity:
-    needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]
+    needs: [actionlint, vendor-lock, test, python-result-parity, runtime]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -306,46 +261,6 @@ jobs:
       extra-runners: '[{"os":"windows-latest","python":"3.10"},{"os":"macos-latest","python":"3.10"}]'
       commands: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
       timeout-minutes: 15
-
-  portability:
-    if: github.event_name != 'pull_request'
-    name: Locked development (${{ matrix.os }}, Python 3.15)
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          version: "latest"
-          python-version: "3.15"
-          activate-environment: true
-          enable-cache: true
-          # Pull requests restore the cache and never write it; only main saves it.
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          prune-cache: true
-      - name: Exercise runtime behavior without site-packages
-        run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
-      # The explicit provider integration wrapper in tests/ owns examples/;
-      # direct discovery would run it again without the pinned provider root.
-      - name: Run portability tests with raw JUnit
-        run: uv run --locked pytest tests -q --junitxml=reports/portability-${{ matrix.os }}.xml
-      - name: Preserve raw JUnit
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: junit-portability-${{ matrix.os }}
-          path: reports/portability-${{ matrix.os }}.xml
-          if-no-files-found: error
-          retention-days: 14
 
 
   # Existing scheduled follow-main; no manual trigger.

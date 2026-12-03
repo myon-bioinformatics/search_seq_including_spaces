@@ -230,9 +230,10 @@ including those from the actions organization, is also pinned to a full commit
 SHA with its release tag as a comment. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
-CI checks the stdlib runtime floor on Linux, Windows and macOS. Windows and macOS
-share one Python 3.15 job per OS for the stdlib smoke and locked pytest suite.
-The unified identity collector requires raw JUnit reports from both operating systems.
+CI checks the stdlib runtime floor on Linux, Windows and macOS. One test matrix
+owns all locked pytest environments, including Windows and macOS at Python 3.15.
+Each producer preserves native observations and its exact JUnit report for the
+unified identity collector.
 Intermediate Python 3.13/3.14 lanes are not independently scheduled.
 
 ## Discover production entry points

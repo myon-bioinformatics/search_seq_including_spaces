@@ -4,6 +4,8 @@ xprobe provenance, parent pins, action pins, CI Python setup, benchmark guard; s
 Helper behavior tests belong to upstream xprobe; this repository checks provenance and consumer integration.
 """
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 import unittest
@@ -68,43 +70,48 @@ class FleetTests(unittest.TestCase):
 
 
 
-class PortabilityFailureHandoffTests(unittest.TestCase):
-    def test_obsolete_runtime_workflow_is_removed(self):
-        self.assertFalse((ROOT / '.github/workflows/runtime-compatibility.yml').exists())
-        runtime = fleet.workflow_job(ROOT, 'runtime', 'ci.yml')
-        self.assertIn("if: github.event_name != 'pull_request'", runtime)
+class UnifiedCIProducerTests(unittest.TestCase):
+    def test_legacy_lanes_are_replaced_by_one_matrix(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
+        self.assertNotIn("\n  portability:", workflow)
+        self.assertNotIn("\n  portability-identity:", workflow)
+        self.assertNotIn("PYTHONPATH: build/shared", workflow)
+        self.assertNotIn("uv sync --locked", workflow)
+        self.assertIn('testpaths = ["tests"]', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        runtime = fleet.workflow_job(ROOT, "runtime", "ci.yml")
         self.assertIn("reusable-stdlib-runtime.yml@main", runtime)
         self.assertIn('python-versions: \'["3.10"]\'', runtime)
         self.assertIn('"os":"windows-latest","python":"3.10"', runtime)
         self.assertIn('"os":"macos-latest","python":"3.10"', runtime)
         self.assertNotIn("3.15", runtime)
-        portability = fleet.workflow_job(ROOT, "portability", "ci.yml")
-        self.assertIn('python-version: "3.15"', portability)
-        self.assertIn("python -S -m unittest discover -s tests -p test_sequence_readers.py -v", portability)
-        self.assertIn("os: [windows-latest, macos-latest]", portability)
+        job = fleet.workflow_job(ROOT, "test", "ci.yml")
+        self.assertIn("runs-on: ${{ matrix.os }}", job)
+        self.assertIn("python -S -m unittest discover -s tests -p test_sequence_readers.py -v", job)
+        self.assertIn("python -S -m unittest discover -s tests -v", job)
+        self.assertIn("uv run --locked pytest tests -p vendor.xprobe_pytest", job)
+        self.assertIn("name: junit-${{ matrix.artifact }}", job)
+        self.assertIn("path: reports/${{ matrix.report }}", job)
+        self.assertIn("if-no-files-found: error", job)
+        self.assertEqual(job.count("if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'"), 6)
 
-    def test_portability_uses_the_canonical_suite_and_shared_collector(self):
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertNotIn("\n  portability-identity:", workflow)
-        portability = fleet.workflow_job(ROOT, "portability", "ci.yml")
-        self.assertIn("uv run --locked pytest tests -q --junitxml=", portability)
-        self.assertNotIn("PYTHONPATH: build/shared", portability)
-        self.assertIn('testpaths = ["tests"]', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]", job)
-        self.assertIn("if: ${{ !cancelled() }}", job)
-        self.assertIn('artifact-pattern: "junit-*"', job)
-        self.assertNotIn("junit-py3.13/", job)
-        self.assertNotIn("junit-py3.14/", job)
-        self.assertIn('fromJSON(\'["3.11", "3.12", "3.15"]\')', fleet.workflow_job(ROOT, "test", "ci.yml"))
-        self.assertNotIn("uv sync --locked", workflow)
-        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
-        self.assertIn("reusable-junit-identity.yml@main", job)
-        self.assertIn("contents: read", job)
-        self.assertIn("actions: read", job)
-        self.assertNotIn(": write", job)
-        self.assertIn("junit-portability-windows-latest/portability-windows-latest.xml", job)
-        self.assertIn("junit-portability-macos-latest/portability-macos-latest.xml", job)
+    def test_matrix_reports_match_collector_exactly(self):
+        job = fleet.workflow_job(ROOT, "test", "ci.yml")
+        collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
+        matrix_line = next(line for line in job.splitlines() if "include: ${{" in line)
+        report_line = next(line for line in collector.splitlines() if "expected-reports:" in line)
+        pr, full = map(json.loads, re.findall(r"'(\[.*?\])'", matrix_line))
+        pr_reports, full_reports = map(json.loads, re.findall(r"'(\[.*?\])'", report_line))
+        self.assertEqual([(row["os"], row["python-version"]) for row in pr],
+                         [("ubuntu-latest", "3.15")])
+        self.assertCountEqual([(row["os"], row["python-version"]) for row in full],
+                              [("ubuntu-latest", "3.11"), ("ubuntu-latest", "3.12"),
+                               ("ubuntu-latest", "3.15"), ("windows-latest", "3.15"),
+                               ("macos-latest", "3.15")])
+        for rows, reports in ((pr, pr_reports), (full, full_reports)):
+            self.assertEqual(len({row["artifact"] for row in rows}), len(rows))
+            self.assertCountEqual([f'junit-{row["artifact"]}/{row["report"]}' for row in rows], reports)
+        self.assertIn('artifact-pattern: "junit-*"', collector)
 
 
 if __name__ == "__main__":
@@ -142,7 +149,7 @@ class SharedFailureHandoffTests(unittest.TestCase):
 
     def test_all_ci_prerequisites_reach_parent_collector(self):
         job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, portability]", job)
+        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime]", job)
         self.assertIn("if: ${{ !cancelled() }}", job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)
