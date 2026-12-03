@@ -112,3 +112,10 @@ separate explicit-request helper. With valid adjacent backbone anchors
 it generates a candidate O position without overwriting the original.
 Unknown/zero occupancy, alternate conformers, gaps, absent or degenerate
 anchors remain unresolved. It does not infer missingness from numbering.
+
+The existing CI native pytest lane on Python 3.15 stages the six exact merged
+provider SHAs above using sparse checkouts and executes the same example
+suite under `python -S`. The wrapper verifies checkout HEADs and actual
+module paths, then covers both the earlier DNA/PDB examples and the
+new protein backbone and candidate regression. No standalone workflow,
+manual trigger, live RCSB request or browser screenshot is introduced.

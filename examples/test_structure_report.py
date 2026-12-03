@@ -214,3 +214,15 @@ class StructureReportTest(unittest.TestCase):
         next_n=next(a for a in graph['nodes'] if a['id']=='A:2:N')
         observations['zero_occupancy_atoms']=[next_n]
         self.assertEqual(propose_missing_backbone_oxygen(graph,observations,request)['candidates'][0]['reason'],'unresolved-anchor')
+
+
+    def test_protein_backbone_cli_matches_api(self):
+        import json
+        import subprocess
+        import sys
+        from pathlib import Path
+        from seqlib.ideal_protein import ideal_protein_backbone
+        root=Path(__file__).resolve().parents[1]
+        run=subprocess.run([sys.executable,'-S',str(root/'ssis.py'),'protein-backbone','AGP'],
+                           cwd=root,capture_output=True,text=True,check=True,timeout=20)
+        self.assertEqual(json.loads(run.stdout),ideal_protein_backbone('AGP'))

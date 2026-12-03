@@ -7,6 +7,7 @@ not residue-specific force-field data. PythDRagoras owns point placement.
 from collections import defaultdict
 from hashlib import sha256
 import math
+import re
 from types import MappingProxyType
 
 from seqlib.protein.residues import CANONICAL, RESIDUES
@@ -143,7 +144,7 @@ def propose_missing_backbone_oxygen(graph, observations, requests):
         row={**request,'atom_name':'O','status':'unresolved'}
         results.append(row)
         # Do not guess insertion codes or join across numbering gaps.
-        if not number.lstrip('-').isdigit() or residue not in allowed:
+        if not re.fullmatch(r'-?[0-9]+',number) or residue not in allowed:
             row['reason']='unsupported-residue-number-or-kind'
             continue
         following=str(int(number)+1)
@@ -176,8 +177,9 @@ def propose_missing_backbone_oxygen(graph, observations, requests):
                 and 1.0<=math.dist(c,next_n)<=1.7):
             row['reason']='anchor-distance-outside-template-range'
             continue
+        place=_placement()
         try:
-            oxygen=_placement()(next_n,ca,c,distance=BACKBONE_TEMPLATE['C_O'],
+            oxygen=place(next_n,ca,c,distance=BACKBONE_TEMPLATE['C_O'],
                                 angle_deg=BACKBONE_TEMPLATE['CA_C_O_deg'],torsion_deg=180.)
         except ValueError:
             row['reason']='invalid-local-frame'
