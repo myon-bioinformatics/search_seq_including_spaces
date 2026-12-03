@@ -102,7 +102,7 @@ class StructureReportTest(unittest.TestCase):
 
     def test_ideal_dna_preview_preserves_topology_and_integer_packet(self):
         from talkcompress import unpack_integer_rows
-        from pythdragoras import restore_coordinate_frame
+        from pythlib.coordinate_frames import restore_coordinate_frame
         from hashlib import sha256
         import math
         model, figure, table, page, preview = build_dna_report(

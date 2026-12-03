@@ -20,7 +20,7 @@ def coordinate_preview(ids, positions, *, step, basis="identity", rank=None,
     """Approximation is delegated; original world coordinates never mutate."""
     from hashlib import sha256
     import math
-    from pythdragoras import approximate_coordinates, restore_coordinate_frame
+    from pythlib.coordinate_frames import approximate_coordinates, restore_coordinate_frame
     from talkcompress import pack_integer_rows, unpack_integer_rows
 
     frame = approximate_coordinates([positions[i] for i in ids],

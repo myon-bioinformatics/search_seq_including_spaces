@@ -22,7 +22,7 @@ replace them with the verified merged commits before production use):
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `34e8bae395a4bbfcfc7d95b3f0d1c9c1a75c1486` (candidate #47) |
 | TalkCompress | `a8fb5030de387b46b077d94398a1f3f039bf8277` (candidate #258) |
-| PythDRagoras | `ba9dc023b1a0b497fec98ef12258fd12ac15233a` (candidate #110) |
+| PythDRagoras | `5f535f690c754cfe3698c66f3c3844abdc95c6fe` (candidate #110) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
