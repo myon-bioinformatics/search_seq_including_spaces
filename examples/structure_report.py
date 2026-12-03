@@ -114,11 +114,11 @@ def build_dna_report(sequence, *, preview_options=None):
 
 def _protein_figure(model, positions, *, approximate=False):
     from dragowing import graph_figure
-    colors={'N':'#246bce','C':'#7b8794','O':'#d54747'}
+    colors={'N':'#246bce','C':'#7b8794','O':'#d54747','S':'#c39516'}
     figure=graph_figure(model['nodes'],model['template_bonds'],dims=3,positions=positions,
                         labels='none',node_labels=model['labels'],
                         node_colors=[colors[a['element']] for a in model['atoms']],
-                        title=('Approximate' if approximate else 'Idealized')+' protein backbone')
+                        title=('Approximate' if approximate else 'Idealized')+(' protein heavy atoms' if model['schema']=='ideal-protein-heavy/1' else ' protein backbone'))
     for trace in figure['data']:
         if trace.get('ids'):
             trace['marker']['size']=4
@@ -184,21 +184,42 @@ def protein_schematic_figure(model, *, start=1, count=None):
 
 
 def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
-                         littlebit_max_error=None):
+                         littlebit_max_error=None, ccd_bank=None):
     from seqlib.ideal_protein import ideal_protein_backbone
     from ascii_artist import render_table
     from pysaiyanweboo import plotly_figure, remote_scripts, render_document
-    model=ideal_protein_backbone(sequence)
+    if ccd_bank is None:
+        model=ideal_protein_backbone(sequence)
+    else:
+        from seqlib.protein_templates import ideal_protein_heavy
+        model=ideal_protein_heavy(sequence,ccd_bank)
+    heavy=ccd_bank is not None
     figure=_protein_figure(model,model['positions'])
-    table=render_table([['Residues',len(sequence)],['Modeled backbone atoms',len(model['nodes'])],
-                        ['Template bonds',len(model['template_bonds'])],
-                        ['Side chains / H / OXT','Not generated']],
-                       headers=('Protein template','Value'))
-    body=('<h1>Idealized protein backbone</h1>'
-          '<p>Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
-          'all-atom structure, or experimental result.</p>'
+    rows=[['Residues',len(sequence)],['Modeled backbone atoms',4*len(sequence)],
+          ['Template bonds',len(model['template_bonds'])]]
+    if heavy:
+        rows += [['Modeled side-chain heavy atoms',len(model['nodes'])-4*len(sequence)],
+                 ['H / OXT','Not generated'],
+                 ['Max anchor residual (Å)',max(d['anchor_max_error_angstrom'] for d in model['placement_diagnostics'])],
+                 ['Max bond residual (Å)',max(d['bond_max_deviation_angstrom'] for d in model['placement_diagnostics'])]]
+        description=('Sequence-derived backbone and CCD side-chain initial geometry, not a predicted fold, '
+                     'relaxed all-atom structure or experimental result.')
+    else:
+        rows += [['Side chains / H / OXT','Not generated']]
+        description=('Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
+                     'all-atom structure, or experimental result.')
+    table=render_table(rows,headers=('Protein template','Value'))
+    title='Idealized protein heavy atoms' if heavy else 'Idealized protein backbone'
+    body=(f'<h1>{title}</h1><p>{description}</p>'
           f'<pre>{escape(table)}</pre>'+plotly_figure(figure,div_id='structure',height=650))
-    schematic = protein_schematic_figure(model)
+    schematic_model=model
+    if heavy:
+        # Existing schematic deliberately shows only the unchanged main chain.
+        atoms=[a for a in model['atoms'] if a['name'] in ('N','CA','C','O')]
+        ids={a['id'] for a in atoms}
+        schematic_model={**model,'schema':'ideal-protein-backbone/1','atoms':atoms,
+                         'template_bonds':[e for e in model['template_bonds'] if set(e)<=ids]}
+    schematic = protein_schematic_figure(schematic_model)
     body += ('<h2>Protein backbone schematic</h2>'
              '<p>First up to three residues; schematic layout, not a projection of '
              'atomic coordinates or a predicted fold. C=O is a formal depiction. '
@@ -349,6 +370,9 @@ def main():
     inputs.add_argument('--dna', help='generate an ideal DNA residue guide from uppercase sequence')
     inputs.add_argument('--protein', help='generate ideal peptide backbone from sequence')
     inputs.add_argument('--protein-fasta', type=Path, help='generate ideal backbone from one FASTA record')
+    ccd=parser.add_mutually_exclusive_group()
+    ccd.add_argument('--ccd-bank', type=Path, help='prepared canonical CCD bank JSON')
+    ccd.add_argument('--fetch-ccd', action='store_true', help='explicitly acquire/cache canonical CCD reference templates')
     parser.add_argument('--cache', type=Path, default=Path('.cache/structures'))
     parser.add_argument('--format', choices=('cif', 'pdb'), default='cif')
     parser.add_argument('--offline', action='store_true')
@@ -374,15 +398,26 @@ def main():
         parser.error('--littlebit-rank currently requires --protein or --protein-fasta')
     if args.littlebit_max_error is not None and args.littlebit_rank is None:
         parser.error('--littlebit-max-error requires --littlebit-rank')
+    if (args.ccd_bank or args.fetch_ccd) and not protein_requested:
+        parser.error('CCD templates require a protein sequence input')
     littlebit=None
     if protein_requested:
-        if args.parameters or args.allow_partial or args.model or args.offline:
-            parser.error('ideal protein backbone is not a parameterized atomic model')
+        if args.parameters or args.allow_partial or args.model or (args.offline and not args.fetch_ccd):
+            parser.error('ideal protein is not a parameterized atomic model; offline requires --fetch-ccd')
         from seqlib.ideal_protein import read_protein_fasta
         sequence=args.protein if args.protein is not None else read_protein_fasta(args.protein_fasta)
+        bank=None
+        if args.ccd_bank:
+            from seqlib.protein_templates import read_template_bank
+            bank=read_template_bank(args.ccd_bank)
+        elif args.fetch_ccd:
+            from cacherecycle import BinaryCache
+            from seqlib.protein_templates import acquire_template_bank, MAX_CCD_BYTES
+            bank=acquire_template_bank(cache=BinaryCache(args.cache/'ccd',max_bytes=MAX_CCD_BYTES),
+                                       offline=args.offline)
         graph,figure,table,page,preview=build_protein_report(
             sequence,preview_options=preview_options,littlebit_rank=args.littlebit_rank,
-            littlebit_max_error=args.littlebit_max_error)
+            littlebit_max_error=args.littlebit_max_error,ccd_bank=bank)
         littlebit=graph.pop('littlebit_preview',None)
         paths=graph['backbone_guides']
         observations=evaluation=None

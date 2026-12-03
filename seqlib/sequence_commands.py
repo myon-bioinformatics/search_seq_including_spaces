@@ -431,6 +431,23 @@ def add_commands(groups):
     peptide.add_argument('--psi', type=float, default=140.)
     peptide.add_argument('--omega', type=float, default=180.)
     peptide.set_defaults(handler=run_protein_backbone)
+    templates = groups.add_parser('protein-templates', help='prepare all 20 canonical CCD heavy-atom templates')
+    template_inputs = templates.add_mutually_exclusive_group(required=True)
+    template_inputs.add_argument('--ccd-dir')
+    template_inputs.add_argument('--fetch', action='store_true')
+    templates.add_argument('--cache', default='.cache/structures/ccd')
+    templates.add_argument('--offline', action='store_true')
+    templates.set_defaults(handler=run_protein_templates)
+    heavy = groups.add_parser('protein-heavy', help='assemble an idealized peptide with CCD side chains')
+    heavy_inputs = heavy.add_mutually_exclusive_group(required=True)
+    heavy_inputs.add_argument('sequence', nargs='?')
+    heavy_inputs.add_argument('--fasta')
+    heavy.add_argument('--templates', required=True)
+    heavy.add_argument('--phi', type=float, default=-120.)
+    heavy.add_argument('--psi', type=float, default=140.)
+    heavy.add_argument('--omega', type=float, default=180.)
+    heavy.add_argument('--max-anchor-error', type=float, default=.35)
+    heavy.set_defaults(handler=run_protein_heavy)
     structure = groups.add_parser('structure', help='bounded PDB/mmCIF coordinate geometry')
     structure.add_argument('file')
     structure.add_argument('--input-format', choices=('cif', 'pdb'), default='cif')
@@ -631,6 +648,31 @@ def run_protein_backbone(args):
     sequence = args.sequence if args.sequence is not None else read_protein_fasta(args.fasta)
     return dump(ideal_protein_backbone(sequence,phi_deg=args.phi,psi_deg=args.psi,
                                      omega_deg=args.omega)), 0
+
+
+def run_protein_templates(args):
+    from seqlib.protein_templates import acquire_template_bank, local_template_bank
+    if args.ccd_dir:
+        if args.offline:
+            raise ValueError('--offline requires --fetch')
+        bank=local_template_bank(args.ccd_dir)
+    else:
+        try:
+            from cacherecycle import BinaryCache
+        except ImportError as error:
+            raise ValueError('CCD acquisition requires the pinned CCCC BinaryCache provider') from error
+        bank=acquire_template_bank(cache=BinaryCache(args.cache,max_bytes=256*1024),
+                                   offline=args.offline)
+    return dump(bank),0
+
+
+def run_protein_heavy(args):
+    from seqlib.ideal_protein import read_protein_fasta
+    from seqlib.protein_templates import ideal_protein_heavy, read_template_bank
+    sequence=args.sequence if args.sequence is not None else read_protein_fasta(args.fasta)
+    return dump(ideal_protein_heavy(sequence,read_template_bank(args.templates),
+                                  phi_deg=args.phi,psi_deg=args.psi,omega_deg=args.omega,
+                                  max_anchor_error_angstrom=args.max_anchor_error)),0
 
 
 def run_structure(args):

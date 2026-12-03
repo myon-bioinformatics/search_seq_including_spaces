@@ -198,7 +198,7 @@ def compile_protein_forcefield(model, library, selection):
                                 extra_names=sorted(set(variant['atoms'])-set(members))))
         for name,(i,atom) in members.items():
             row=variant['atoms'].get(name)
-            if row is None:
+            if name not in variant['atoms']:
                 continue
             if (not isinstance(row,dict) or set(row)!={'type','charge_e'} or not _text(row['type'])):
                 raise ValueError('invalid residue site parameters')

@@ -563,3 +563,33 @@ uniform template parameters; PythDRagoras supplies local-frame placement.
 See [the example and limitations](../examples/structure-report.md).
 The missing-carbonyl helper returns separately labeled candidate positions,
 never experimental replacements.
+
+## Canonical side-chain templates (CCD) and idealized heavy-atom model
+
+Prepare a bank of all twenty standard residue CCD records once:
+
+```sh
+python -S ssis.py protein-templates --ccd-dir local-ccd > bank.json
+python -S ssis.py protein-templates --fetch --cache .cache/structures/ccd > bank.json
+python -S ssis.py protein-templates --fetch --offline --cache .cache/structures/ccd > bank.json
+python -S ssis.py protein-heavy --fasta examples/p53-canonical.fasta --templates bank.json
+```
+
+Use the explicit pinned sibling PYTHONPATH from the [structure example](../examples/structure-report.md),
+including CCCC for acquisition and merged PythDRagoras #113 for rigid placement.
+The input is RCSB/wwPDB chemical component definitions, not a complete PDB
+protein structure. See https://www.wwpdb.org/data/ccd and
+https://www.rcsb.org/docs/programmatic-access/file-download-services.
+The original CIF bytes are retained by the existing verified CCCC cache.
+Each parsed template records source SHA-256 and a separate parsed payload SHA-256. The canonical expected
+heavy-atom graph rejects missing/extra names, missing bonds, unknown
+connectivity and nonfinite/absent ideal coordinates. Formal bond order and
+aromatic flags are retained, not translated into a force field.
+
+Side chains are rigidly placed using the N/CA/C local basis while original
+backbone coordinates and IDs remain untouched. Ring edges, including
+proline closure, are retained; anchor and bond-length residuals are reported.
+The default 0.35 Å anchor gate is a configurable engineering guard, not a
+validated chemical tolerance. Hydrogen, OXT, rotamer search, steric
+relaxation, partial charges and force-field parameterization are not
+implemented here. This is an initial modeled geometry, not a folded p53.
