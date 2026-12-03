@@ -268,3 +268,47 @@ Next: independent chemical validation of angle/torsion and 1-4 parameters;
 Aoi for numerical optimization and convergence checking; OnTautoLogy for the parameter
 provenance, assumptions and evidence relations; DRAgoWing for 3D rendering.
 The maths/visualization engines should not be duplicated inside SSIS.
+
+## Explicit typed parameters for SSIS idealized protein models
+
+The new `protein-forcefield` command compiles a deliberately limited,
+versioned interchange format to the existing `vacuum-forcefield/1`.
+It does not infer charges from element names, select histidine protonation
+or terminal variants, fit parameters, import an arbitrary AMBER/CHARMM
+library, or guarantee a physically complete protein.
+
+Library schema `protein-forcefield-library/1` requires:
+
+- `scope`: exact model schema (`ideal-protein-backbone/1` or
+  `ideal-protein-heavy/1`), `source` and declared `source_sha256`.
+- `atom_types`: mapping from type name to element, sigma_nm and epsilon_kj_mol.
+- `variants`: mapping from an explicit variant name to residue (three-letter
+  code) and atoms (mapping from atom name to type and charge_e).
+  Atom inventory must match the modeled residue exactly.
+- `bonds`: exact two-type rows with r0_nm and k_kj_mol_nm2.
+- `angles`: exact three-type rows with theta0_deg and k_kj_mol_rad2.
+- `torsions`: exact four-type rows with a list of terms (periodicity,
+  phase_deg, k_kj_mol); empty list explicitly disables that proper path.
+- `scale14`: explicit Coulomb and LJ scales in [0,1].
+  These apply to unique shortest-distance-three pairs only.
+
+Selection schema `protein-forcefield-selection/1` requires a mapping
+`variants` from each chain:residue_id to a variant name and an explicit
+`impropers` list (ordered atom_ids, phi0_deg, k_kj_mol_rad2; central
+atom is the second). An empty list explicitly declares no improper
+terms for the supplied model, not chemical evidence that none are needed.
+
+```sh
+python -S ssis.py protein-forcefield model.json --library library.json --selection selection.json
+python -S ssis.py protein-forcefield model.json --library library.json --selection selection.json --evaluate
+```
+
+The first returns a coverage report (exit 2 if unresolved) and emits
+parameters only when all required entries resolve. It binds the ordered
+atom IDs, model, library and selection with SHA-256. Source provenance
+in the supplied library is declared, not independently authenticated.
+The second calls the unchanged vacuum energy/force kernel only for
+complete assignments at or below its existing atom limit. Both retain
+idealized status. The regression uses synthetic, deliberately nonphysical
+parameters and an independent Coulomb calculation. No production force
+field is bundled, and actual p53 parameterization/energy is unverified.
