@@ -4,4 +4,4 @@ COPY *.py ./
 COPY seqlib ./seqlib
 USER 65534:65534
 EXPOSE 8765
-CMD ["python", "-S", "seqlib/sequence_service.py", "http", "--host", "0.0.0.0"]
+CMD ["python", "-S", "ssis.py", "service", "http", "--host", "0.0.0.0"]

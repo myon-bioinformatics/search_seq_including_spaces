@@ -2,7 +2,7 @@
   "mcpServers": {
     "sequence-tools": {
       "command": "python",
-      "args": ["-S", "/absolute/path/to/search_seq_including_spaces/seqlib/sequence_service.py", "stdio"]
+      "args": ["-S", "/absolute/path/to/SciSeqInfSuites/ssis.py", "service", "stdio"]
     }
   }
 }

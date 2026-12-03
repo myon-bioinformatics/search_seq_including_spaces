@@ -58,7 +58,7 @@ Complementary view of sequence readers, matching/candidate tools, and result sum
 
 ## Layout
 
-- Root: `ssis.py` (the CLI, sole root Python entry point). The old batch script `definition_main.py` and its `input_data.json`, `input_folder/` and `output_folder/` live in `legacy/` (run it there: `cd legacy && python definition_main.py`).
+- Root: `ssis.py` is the sole supported CLI entry point, including MCP (`python -S ssis.py service stdio`) and HTTP (`python -S ssis.py service http`). The obsolete batch launcher has been removed. Its historical inputs/outputs remain in `legacy/`; use `ssis.py match` for current sequence searches.
 - `seqlib/`: the helper modules (`sequence_readers.py`, `sequence_service.py`, matchers, comparison, summaries, and `seqlib/protein/`). Import them as `from seqlib.sequence_readers import ...`, `from seqlib.sequence_service import ...`, and `from seqlib.protein.features import ...`.
 - `tests/`, `docs/`, `scripts/`, `examples/` and `vendor/` hold the rest.
 
