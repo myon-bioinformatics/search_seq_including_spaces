@@ -247,3 +247,17 @@ The native command lists sequence input candidates using the existing reader for
 See [standard-library discovery commands](docs/unittest-discovery.md) for
 validated `python -S -m unittest discover` recipes, filename/name filtering,
 and the boundary with the full pytest suite.
+
+
+### Sampled-signal processing
+
+`seqlib.signal` owns channel-by-frame PCM WAV I/O, peak/RMS and dBFS,
+FFT/STFT, dominant frequency, RBJ low/high/band-pass filters, and silence
+intervals. These implementations and regression suites originate from
+[SakAnalytics @ a7ed28d5b632](https://github.com/myon-bioinformatics/SakAnalytics/blob/a7ed28d5b632de62377c6b9a951ca1c80b79bcf1/sakanalytics.py).
+The existing `seqlib.wave.sample_wave` generates sinusoidal superpositions;
+pass `[record["values"]]` to signal processing functions. Audio playback,
+composition, and visualization remain consumer responsibilities.
+
+CLI: `python -S -m seqlib.signal wav-info tone.wav` (also `levels`,
+`spectrum [--stft]`, `silence`). JSON never emits nonfinite values.
