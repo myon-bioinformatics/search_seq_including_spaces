@@ -73,13 +73,14 @@ jobs:
           retention-days: 14
 
   portability-identity:
-    needs: portability
+    needs: [runtime, portability]
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     permissions:
       contents: read
       actions: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
     with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
       commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
       expected-reports: '["junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]'
       artifact-pattern: "junit-portability-*"
