@@ -269,3 +269,83 @@ class StructureReportTest(unittest.TestCase):
         run=subprocess.run([sys.executable,'-S',str(root/'ssis.py'),'protein-backbone','AGP'],
                            cwd=root,capture_output=True,text=True,check=True,timeout=20)
         self.assertEqual(json.loads(run.stdout),ideal_protein_backbone('AGP'))
+
+
+    def test_ccd_bank_cached_all_twenty_and_sidechain_report(self):
+        # Synthetic geometry for transport and topology only, never a
+        # substitute for the live CCD reference conformations.
+        from seqlib.protein_templates import (residue_topology, acquire_template_bank,
+                                             ideal_protein_heavy)
+        from seqlib.ideal_protein import ideal_protein_backbone
+        from seqlib.protein.residues import CANONICAL, RESIDUES
+        from cacherecycle import BinaryCache
+        from tempfile import TemporaryDirectory
+        from copy import deepcopy
+        import math
+        sequence='ACDEFGHIKLMNPQRSTVWY'
+        by_residue={RESIDUES[c].name3.upper():c for c in CANONICAL}
+        sources={}
+        for code in sequence:
+            residue=RESIDUES[code].name3.upper()
+            names,bonds=residue_topology(code)
+            backbone=ideal_protein_backbone(code)
+            pos={name:backbone['positions']['A:1:'+name] for name in ('N','CA','C','O')}
+            side=sorted(names-set(pos))
+            for i,name in enumerate(side):
+                theta=math.tau*i/len(side)
+                pos[name]=[pos['CA'][0],1.4*math.cos(theta),1.4*math.sin(theta)]
+            fields=['comp_id','atom_id','type_symbol','pdbx_stereo_config']+[
+                'pdbx_model_Cartn_'+axis+'_ideal' for axis in 'xyz']
+            lines=['data_'+residue,'loop_']+['_chem_comp_atom.'+f for f in fields]
+            for name in sorted(names):
+                lines.append(' '.join([residue,name,name[0],'N',*(str(v) for v in pos[name])]))
+            lines+=['#','loop_']+['_chem_comp_bond.'+f for f in
+                       ('comp_id','atom_id_1','atom_id_2','value_order','pdbx_aromatic_flag')]
+            lines += [' '.join([residue,a,b,'DOUB' if {a,b}=={'C','O'} else 'SING',
+                                'Y' if code=='W' and {a,b}=={'CE2','CZ2'} else 'N'])
+                      for a,b in sorted(bonds)]
+            sources[residue]=('\n'.join(lines)+'\n#\n').encode()
+        requests=[]
+        def transport(url,**kwargs):
+            residue=url.rsplit('/',1)[1].removesuffix('.cif')
+            requests.append(residue)
+            return sources[residue]
+        with TemporaryDirectory() as root:
+            cache=BinaryCache(root)
+            bank=acquire_template_bank(cache=cache,transport=transport)
+            self.assertCountEqual(requests,by_residue)
+            self.assertEqual(bank,acquire_template_bank(cache=cache,offline=True))
+            self.assertEqual(len(requests),20)
+            with TemporaryDirectory() as empty:
+                with self.assertRaisesRegex(ValueError,'offline CCD cache miss'):
+                    acquire_template_bank(cache=BinaryCache(empty),offline=True)
+        original=ideal_protein_backbone(sequence)
+        model,figure,table,page,preview=build_protein_report(
+            sequence,ccd_bank=bank,preview_options=dict(step=.01,max_error=.01))
+        self.assertEqual(model['schema'],'ideal-protein-heavy/1')
+        self.assertEqual(model['nodes'][:len(original['nodes'])],original['nodes'])
+        self.assertEqual({i:model['positions'][i] for i in original['nodes']},original['positions'])
+        self.assertEqual(len(model['nodes']),167)
+        self.assertEqual(len(set(model['nodes'])),len(model['nodes']))
+        self.assertEqual(len(model['template_bonds']),len(model['template_bond_details']))
+        self.assertIn(['A:13:CD','A:13:N'],model['template_bonds'])
+        aromatic=[b for b in model['template_bond_details'] if b['aromatic']]
+        self.assertEqual(len(aromatic),1)
+        self.assertEqual(set(aromatic[0]['atoms']),{'A:19:CE2','A:19:CZ2'})
+        self.assertEqual(preview[0]['point_ids'],model['nodes'])
+        marks=next(t for t in figure['data'] if t.get('ids'))
+        self.assertEqual(marks['ids'],model['nodes'])
+        self.assertIn('protein-schematic',page)
+        self.assertIn('Modeled side-chain heavy atoms',table)
+        self.assertTrue(all(d['anchor_max_error_angstrom']<1e-10 for d in model['placement_diagnostics']))
+        tampered=deepcopy(bank)
+        tampered['templates']['A']['atoms']['CB']['stereo']='R'
+        with self.assertRaisesRegex(ValueError,'digest mismatch'):
+            ideal_protein_heavy('A',tampered)
+        from pathlib import Path
+        from seqlib.ideal_protein import read_protein_fasta
+        p53=read_protein_fasta(Path(__file__).with_name('p53-canonical.fasta'))
+        built=ideal_protein_heavy(p53,bank)
+        self.assertEqual(len(built['nodes']),sum(len(residue_topology(c)[0]) for c in p53))
+        self.assertEqual(len(built['sequence']),393)
+        self.assertEqual(len(built['ccd_sources']),len(set(p53)))
