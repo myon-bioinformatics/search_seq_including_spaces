@@ -2,7 +2,8 @@
 import hashlib
 import unittest
 
-from structure_report import build_report, acquire_pdb, build_dna_report, build_protein_report
+from structure_report import (build_report, acquire_pdb, build_dna_report,
+                              build_protein_report, protein_schematic_figure)
 
 
 def pdb_line(i, atom, res, chain, number, x, y):
@@ -177,6 +178,48 @@ class StructureReportTest(unittest.TestCase):
                 ideal_protein_backbone(bad)
         with self.assertRaises(ValueError):
             ideal_protein_backbone('AGP',phi_deg=[-60.])
+
+    def test_protein_schematic_reuses_template_topology(self):
+        from copy import deepcopy
+        import json
+        from seqlib.ideal_protein import ideal_protein_backbone
+        model = ideal_protein_backbone('AGPV')
+        original = deepcopy(model)
+        spec = protein_schematic_figure(model)
+        self.assertEqual(model, original)
+        self.assertEqual(json.loads(json.dumps(spec, allow_nan=False)), spec)
+        self.assertEqual(spec['layout']['meta']['coordinate_status'], 'schematic')
+        marks = next(t for t in spec['data'] if t.get('ids'))
+        self.assertEqual(marks['ids'], model['nodes'][:12])
+        self.assertEqual(marks['text'], ['N', 'Cα', 'C', 'O'] * 3)
+        self.assertEqual([a['text'] for a in spec['layout']['annotations']],
+                         ['ALA 1', 'GLY 2', 'PRO 3'])
+        meta = spec['layout']['meta']
+        bonds = [e for e in model['template_bonds'] if set(e) <= set(marks['ids'])]
+        self.assertEqual(meta['template_bonds'], bonds)
+        self.assertEqual(len(bonds), 11)
+        self.assertIn(['A:1:C', 'A:2:N'], bonds)
+        self.assertIn(['A:2:C', 'A:3:N'], bonds)
+        self.assertEqual(meta['formal_display_orders'].count(2), 3)
+        display = [e for t in spec['data'] if t.get('mode') == 'lines'
+                   for e in t['meta']['edges']]
+        self.assertEqual(len(display), 14)
+        self.assertCountEqual(display, [e for e, order in zip(bonds, meta['formal_display_orders'])
+                                        for _ in range(order)])
+        self.assertEqual(marks['type'], 'scatter')
+        self.assertEqual(marks['x'][:4], [0., 1., 2., 2.5])
+        self.assertNotEqual(list(zip(marks['x'], marks['y'])),
+                            [model['positions'][i][:2] for i in marks['ids']])
+        tail = protein_schematic_figure(model, start=4)
+        self.assertEqual(tail['layout']['meta']['residue_count'], 1)
+        self.assertEqual(tail['layout']['meta']['template_bonds'], model['template_bonds'][-4:-1])
+        for kwargs in ({'start': 0}, {'start': 5}, {'count': 0},
+                       {'start': 4, 'count': 2}, {'count': True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                protein_schematic_figure(model, **kwargs)
+        _, _, _, page, _ = build_protein_report('AGP')
+        self.assertIn('protein-schematic', page)
+        self.assertIn('schematic layout, not a projection', page)
 
     def test_p53_full_sequence_as_initial_backbone(self):
         from pathlib import Path
