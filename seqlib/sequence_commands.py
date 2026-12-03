@@ -457,6 +457,12 @@ def add_commands(groups):
     structure.add_argument('--output', choices=('geometry', 'graph'), default='geometry')
     structure.add_argument('--model', help='coordinate model to inspect (required for multi-model graph output)')
     structure.set_defaults(handler=run_structure)
+    assignment = groups.add_parser('protein-forcefield', help='compile explicit typed parameters for an idealized protein model')
+    assignment.add_argument('file', help='SSIS idealized protein model JSON')
+    assignment.add_argument('--library', required=True, help='protein-forcefield-library/1 JSON')
+    assignment.add_argument('--selection', required=True, help='explicit residue variants and impropers')
+    assignment.add_argument('--evaluate', action='store_true', help='evaluate the bounded idealized model only')
+    assignment.set_defaults(handler=run_protein_forcefield)
     vacuum = groups.add_parser('vacuum', help='single-point vacuum molecular mechanics from known coordinates and explicit parameters')
     vacuum.add_argument('file', help='PDB or mmCIF coordinate file')
     vacuum.add_argument('--input-format', choices=('pdb', 'cif'), default='cif')
@@ -548,6 +554,21 @@ def run_preprocess(args):
     with open(args.receipt, 'x', encoding='utf-8') as handle:
         handle.write(dump(receipt))
     return body, 0
+
+
+def run_protein_forcefield(args):
+    from seqlib.protein_forcefield import compile_protein_forcefield, evaluate_parameterized_protein
+    def read(path):
+        with open(path, encoding='utf-8') as handle:
+            raw=handle.read(16*1024*1024+1)
+        if len(raw)>16*1024*1024:
+            raise ValueError('force-field JSON exceeds 16 Mi characters')
+        return strict_json(raw)
+    model,library,selection=(read(p) for p in (args.file,args.library,args.selection))
+    if args.evaluate:
+        return dump(evaluate_parameterized_protein(model,library,selection)),0
+    result=compile_protein_forcefield(model,library,selection)
+    return dump(result),0 if result['coverage_complete'] else 2
 
 
 def run_vacuum(args):
