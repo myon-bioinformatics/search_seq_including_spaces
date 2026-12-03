@@ -356,3 +356,54 @@ class StructureReportTest(unittest.TestCase):
         self.assertEqual(len(built['nodes']),sum(len(residue_topology(c)[0]) for c in p53))
         self.assertEqual(len(built['sequence']),393)
         self.assertEqual(len(built['ccd_sources']),len(set(p53)))
+
+class StructureBenchmarkTest(unittest.TestCase):
+    def test_cold_warm_benchmark_with_real_providers(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from seqlib.acquisition import Client
+        from structure_benchmark import benchmark
+        import json
+
+        # Deterministic synthetic input, not a substitute for a live 3KMD run.
+        data = ('\n'.join([pdb_line(1,'CA','ALA','A',1,.123,-0.),
+                           pdb_line(2,'CA','GLY','A',2,3.923,0.),
+                           pdb_line(3,"C4'",'DA','E',1,0.,5.),
+                           pdb_line(4,"C4'",'DT','E',2,6.,5.)])+'\n').encode()
+        calls = []
+
+        def transport(url, **kwargs):
+            calls.append(url)
+            return data
+
+        def client(**kwargs):
+            kwargs.setdefault('transport', transport)
+            return Client(**kwargs)
+
+        with TemporaryDirectory() as root, patch('seqlib.acquisition.Client', side_effect=client):
+            out = Path(root)/'benchmark'
+            result = benchmark('0SYN',out,format='pdb')
+            self.assertEqual(calls, ['https://files.rcsb.org/download/0SYN.pdb'])
+            self.assertEqual(result['source_sha256'],hashlib.sha256(data).hexdigest())
+            self.assertEqual(result['parsed_atoms'],4)
+            self.assertEqual(result['preview_atoms'],4)
+            self.assertEqual(result['sizes_bytes']['source_utf8'],len(data))
+            self.assertEqual(result['sizes_bytes']['parsed_xyz_binary64'],96)
+            self.assertEqual(result['exact_max_error_angstrom'],0.)
+            self.assertEqual(result['exact_rms_error_angstrom'],0.)
+            self.assertGreater(result['preview_max_error_angstrom'],0.)
+            self.assertLessEqual(result['preview_max_error_angstrom'],.01)
+            self.assertLessEqual(result['preview_rms_error_angstrom'],
+                                 result['preview_max_error_angstrom'])
+            self.assertTrue(all(t >= 0 for t in result['seconds'].values()))
+            self.assertIsNone(result['browser_render_seconds'])
+            self.assertEqual(json.loads((out/'benchmark.json').read_text(encoding='utf-8')),result)
+            self.assertEqual((out/'preview.tni').stat().st_size,result['sizes_bytes']['tni1_packet'])
+            self.assertTrue((out/'structure.html').is_file())
+            with self.assertRaises(FileExistsError):
+                benchmark('0SYN',out,format='pdb')
+            with self.assertRaisesRegex(ValueError,'exceeds requested max error'):
+                benchmark('0SYN',Path(root)/'rejected',format='pdb',max_error=0.)
+            self.assertFalse((Path(root)/'rejected'/'benchmark.json').exists())
+

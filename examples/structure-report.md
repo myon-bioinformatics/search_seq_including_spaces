@@ -12,7 +12,7 @@ There is no new renderer or mandatory runtime dependency.
 ## Reproduce with explicit sibling checkouts
 
 From the SSIS checkout, use the following exact provider revisions for the
-candidate integration (merged provider revisions below):
+merged provider integration:
 
 | Repository | Revision |
 | --- | --- |
@@ -161,6 +161,43 @@ edges. The existing native CI lane uses the same pinned six providers
 and synthetic all-20 fixture geometry; no live CCD download, validated
 rotamers, full molecular energy or browser capture is claimed by that test.
 
+
+## Explicit real-data benchmark (no live request in normal CI)
+
+Use the same pinned sibling PYTHONPATH above. The benchmark requires a new
+output directory so the first acquisition and parsed cache population really
+start cold. It then restores the exact source offline, checks the parsed
+TNR1/CCZ1 roundtrip bit-for-bit, builds the original and approximate reports
+with the same warm parsed cache, and independently restores the TNI1 packet
+from CCZ1 to verify marker IDs, guide paths and errors.
+
+```sh
+python -S examples/structure_benchmark.py --pdb 3KMD --preview-step 0.01 --preview-max-error 0.01 --out build/3kmd-benchmark
+```
+
+`benchmark.json` records the actual source SHA-256, model, counts, Python/OS,
+wall-clock seconds and file byte counts. TNR1/parsed CCZ1 cover all parsed
+atoms; TNI1/preview cover the selected model only. Compare the raw XYZ
+binary64 baseline (24 bytes per point) with TNR1 and TNI1, and include the
+preview manifest (point identities, basis, origin, errors) when comparing
+restorable preview sizes. Parsed CCZ1 includes metadata; it is not simply
+a coordinate-only file. Cache timings include the respective read/write and
+integrity checks; nested TNR1 timings must not be added to their parent
+timings. Report timings include graph construction and figure/HTML generation,
+not browser/WebGL execution. Each run provides one sample, not a throughput
+claim; repeat in new output directories to compare variation.
+
+The generated HTML and both figure JSONs are retained for inspection;
+the source, parsed and preview caches remain separately verifiable.
+The benchmark fails instead of reporting success if exact bytes/float bits,
+guide paths, authoritative graph/figure, independent preview restoration or
+the maximum error contract disagree. Browser render time is explicitly null.
+
+The existing pinned-provider native pytest lane discovers the new synthetic
+benchmark regression automatically; it uses SSIS Client with a deterministic
+transport and the real codec/cache/render APIs, not a live RCSB request.
+3KMD live retrieval, numerical results and browser rendering have not yet
+been measured in the editing environment; do not substitute synthetic results.
 
 ### Schematic display frame
 
