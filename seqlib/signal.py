@@ -473,7 +473,7 @@ def magnitude_spectrum(samples):
     return [_one_sided_magnitudes(fft(channel)) for channel in channels]
 
 
-def _hann_periodic(length):
+def hann_periodic(length):
     return [0.5 - 0.5 * math.cos(2.0 * math.pi * index / length) for index in range(length)]
 
 
@@ -502,7 +502,7 @@ def stft(samples, *, rate, n_fft=256, hop=None, window="hann"):
     if window != "hann":
         raise ValueError("window must be 'hann'")
     channels, nframes = _require_samples(samples)
-    taper = _hann_periodic(n_fft)
+    taper = hann_periodic(n_fft)
     frequencies = [index * rate / n_fft for index in range(n_fft // 2 + 1)]
     if nframes == 0:
         times = []
@@ -752,6 +752,91 @@ def trim_silence(samples, *, rate, threshold=-40.0, min_duration=0.1):
     intervals = _silence_intervals(_silent_frames(channels, nframes, threshold), _min_silence_frames(rate, min_duration))
     start, end = _trim_span(nframes, intervals)
     return [channel[start:end] for channel in channels]
+
+
+
+# Representative-window and level policies extracted from Portfolio's listen lab.
+def uniform_noise(*, samples, seed, amplitude):
+    """Deterministic uniformly distributed, bipolar sample sequence."""
+    import random
+    if type(samples) is not int or not 1 <= samples <= 100_000:
+        raise ValueError("samples must be an integer in 1..100000")
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
+    if type(amplitude) not in (int, float) or not math.isfinite(amplitude) or amplitude < 0:
+        raise ValueError("amplitude must be a finite nonnegative number")
+    rng = random.Random(seed)
+    return [rng.uniform(-amplitude, amplitude) for _ in range(samples)]
+
+
+def fit_pcm(samples):
+    """Keep values inside [-1, 1] so write_wav accepts them. Louder peaks are normalized to 1."""
+    peak = peak_amplitude(samples)
+    if peak > 1.0:
+        return normalize(samples, peak=1.0)
+    return [channel[:] for channel in samples]
+
+
+def sounding_spans(nframes, silence):
+    """Half-open frame ranges that are not in detect_silence's intervals."""
+    spans = []
+    cursor = 0
+    for interval in silence:
+        start, end = interval["start"], interval["end"]
+        if start > cursor:
+            spans.append({"start": cursor, "end": start})
+        cursor = max(cursor, end)
+    if cursor < nframes:
+        spans.append({"start": cursor, "end": nframes})
+    return spans
+
+
+def spectrum_frequencies(*, rate, n_fft):
+    """Bin centre frequencies in Hz, DC through Nyquist inclusive (k * rate / n_fft)."""
+    return [index * rate / n_fft for index in range(n_fft // 2 + 1)]
+
+
+def db_or_null(magnitude, floor):
+    if magnitude <= 0.0:
+        return None
+    value = 20.0 * math.log10(magnitude)
+    if not math.isfinite(value) or value < floor:
+        return None
+    return value
+
+
+
+def spectrum_chunk(mono, *, rate, n_fft, threshold=-40.0):
+    """n_fft samples from the middle of the longest non-silent span (zero-padded if shorter)."""
+    nframes = len(mono)
+    silence = detect_silence([mono], rate=rate, threshold=threshold, min_duration=0)
+    sounding = sounding_spans(nframes, silence)
+    if sounding:
+        span = max(sounding, key=lambda item: item["end"] - item["start"])
+        start, end = span["start"], span["end"]
+    else:
+        start, end = 0, nframes
+    length = end - start
+    if length >= n_fft:
+        mid = start + (length - n_fft) // 2
+        return mono[mid:mid + n_fft]
+    return mono[start:end] + [0.0] * (n_fft - length)
+
+
+def compact_spectrum(samples, *, rate, n_fft, floor=-120.0, threshold=-40.0):
+    """One Hann-windowed n_fft spectrum of the loudest-sounding region.
+
+    A 256-frame window is taken from the middle of the longest non-silent span
+    (the whole clip if it is silent). A shorter span is zero-padded. y is
+    ``20 * log10(|X[k]|)`` in dB, or ``None`` below floor (including
+    a bin whose magnitude is 0).
+    """
+    mono = mix_mono(samples)[0]
+    chunk = spectrum_chunk(mono, rate=rate, n_fft=n_fft, threshold=threshold)
+    taper = hann_periodic(n_fft)
+    windowed = [value * weight for value, weight in zip(chunk, taper)]
+    magnitudes = magnitude_spectrum([windowed])[0]
+    return [db_or_null(magnitude, floor) for magnitude in magnitudes]
 
 
 def main(argv=None):
