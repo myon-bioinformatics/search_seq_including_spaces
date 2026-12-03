@@ -175,7 +175,7 @@ jobs:
         shell: bash
         run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
       - name: Record native pytest outcomes and JUnit
-        run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository=myon-bioinformatics/search_seq_including_spaces --junitxml=reports/pytest-${{ matrix.python-version }}.xml
+        run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/pytest-${{ matrix.python-version }}.xml
       - name: Preserve native observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
