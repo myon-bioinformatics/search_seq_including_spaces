@@ -529,3 +529,15 @@ A symmetric `nearAtom` pair appears once. Its distance and labels describe a
 geometric candidate. Node IDs are local to the export. Use source SHA-256,
 model, chain, residue ID and atom identity (including alternate location) to
 trace a measurement to its input. This workflow requires existing coordinates.
+
+### Polymer guides from observed coordinates
+
+`structure_backbone_paths(graph)` accepts the existing `structure-graph/1` and
+returns chain/kind/atom-ID paths for C-alpha (standard protein residues) or
+sugar C4' (standard DNA/RNA residues). Adjacent integer residue numbers in the
+same chain are connected only within 5 Å (protein) or 9 Å (DNA/RNA); missing,
+ambiguous or insertion-coded representatives split paths. These conservative
+visual guides are **not chemical bonds**, secondary structure or predictions.
+They preserve the deposited coordinates and source identity; unknown modified
+residues are not guessed. Use RCSB PDB 3KMD (p53 core domains bound to DNA) as a
+real input, not as a synthetic full-length p53 model.

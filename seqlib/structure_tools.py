@@ -247,3 +247,74 @@ def structure_graph(structure, *, model=None, cutoff=4.0, top=100):
     return {'schema': 'structure-graph/1', 'source_sha256': structure['source_sha256'], 'model': model,
             'unit': 'angstrom', 'cutoff_angstrom': cutoff, 'contact_count': report['contact_count'],
             'omitted_contacts': report['omitted_contacts'], 'nodes': nodes, 'edges': edges}
+
+
+def structure_backbone_paths(graph):
+    """Observed polymer guide paths using C-alpha or sugar C4' coordinates.
+
+    These are display guides, not chemical bonds or secondary structure.
+    Do not bridge missing/ambiguous representatives, insertion codes, gaps in
+    deposited residue numbering, alternate conformations or large distances.
+    Return original graph atom IDs; no new coordinates are generated.
+    """
+    if graph.get('schema') != 'structure-graph/1' or graph.get('unit') != 'angstrom':
+        raise ValueError('expected structure-graph/1 in angstrom')
+    amino = frozenset('ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TRP TYR VAL'.split())
+    dna = frozenset(('DA', 'DC', 'DG', 'DT', 'DI', 'DU'))
+    rna = frozenset(('A', 'C', 'G', 'U', 'I'))
+    chains = defaultdict(dict)
+    seen = set()
+    for atom in graph['nodes']:
+        if atom['type'] != 'Atom':
+            continue
+        if atom['id'] in seen:
+            raise ValueError('duplicate atom ID')
+        seen.add(atom['id'])
+        if atom.get('hetero'):
+            continue
+        if atom['model'] != graph['model']:
+            raise ValueError('mixed coordinate models')
+        key = (atom['residue_id'], atom['residue'])
+        chains[atom['chain']].setdefault(key, []).append(atom)
+
+    paths = []
+    for chain, residues in chains.items():
+        run = []
+        previous = None
+
+        def flush():
+            if run:
+                paths.append({'chain': chain, 'kind': run[0][0],
+                              'atom_ids': [item[2]['id'] for item in run]})
+                run.clear()
+
+        for (residue_id, residue), atoms in residues.items():
+            kind = ('protein' if residue in amino else 'dna' if residue in dna
+                    else 'rna' if residue in rna else None)
+            marker = 'CA' if kind == 'protein' else "C4'"
+            candidates = [a for a in atoms if a['name'] == marker]
+            blank = [a for a in candidates if not a['altloc']]
+            choices = blank if blank else candidates
+            if (kind is None or not re.fullmatch(r'-?[0-9]+', residue_id)
+                    or len(choices) != 1):
+                flush()
+                previous = None
+                continue
+            atom = choices[0]
+            point = tuple(atom[k] for k in 'xyz')
+            if not all(math.isfinite(v) for v in point):
+                raise ValueError('nonfinite guide coordinate')
+            number = int(residue_id)
+            current = (kind, number, atom, point)
+            if previous is not None:
+                old_kind, old_number, old_atom, old_point = previous
+                incompatible = (old_atom['altloc'] and atom['altloc']
+                                and old_atom['altloc'] != atom['altloc'])
+                limit = 5.0 if kind == 'protein' else 9.0
+                if (old_kind != kind or number != old_number + 1 or incompatible
+                        or not 0 < math.dist(old_point, point) <= limit):
+                    flush()
+            run.append(current)
+            previous = current
+        flush()
+    return paths
