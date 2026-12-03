@@ -467,10 +467,10 @@ H attached to N/O (0.5–1.3 Å), oxygen acceptor, D–A <=3.5 Å, H–A <=2.5 �
 complete donor/acceptor chemistry. Missing atoms cannot be inferred from absent
 records. Source hashes and reported atom references preserve evidence identity.
 
-HTTP: `python -S seqlib/sequence_service.py http` exposes `POST /tools/call` on loopback
+HTTP: `python -S ssis.py service http` exposes `POST /tools/call` on loopback
 port 8765, body `{"name":"match","arguments":{...}}`. It is a simple webhook/API,
 not the MCP Streamable HTTP transport. Browser origins and transfer-encoding are
-rejected. MCP: `python -S seqlib/sequence_service.py stdio` supports protocol 2025-11-25,
+rejected. MCP: `python -S ssis.py service stdio` supports protocol 2025-11-25,
 initialize/initialized, ping, tools/list and tools/call, no unsolicited messages.
 Both share strict schemas and computation/input/output caps, accept inline data,
 and cannot read files or fetch URLs. Tool execution errors are structured;

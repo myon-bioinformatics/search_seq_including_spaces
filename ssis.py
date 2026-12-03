@@ -7,6 +7,7 @@
     python ssis.py protein features FILE [--ambiguity POLICY] [--json | --jsonl]
     python ssis.py protein profile FILE [--window 9] [--entropy-window 12]
                                    [--ambiguity POLICY] [--tsv | --json | --jsonl]
+    python ssis.py service {stdio,http} [--host HOST] [--port PORT]
     python ssis.py protein roi FILE [--window 9] [--merge-gap 2] [--min-len 5]
                                [--threshold NAME=VALUE ...] [--json | --jsonl | --ascii]
                                [--width 60]
@@ -47,6 +48,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.group == "service":
+            # Streaming protocols own stdout. Import the service only on demand.
+            from seqlib.sequence_service import serve
+            serve(args.transport, host=args.host, port=args.port)
+            return EXIT_OK
         output, status = args.handler(args)
         if isinstance(output, str):
             sys.stdout.buffer.write(output.encode("utf-8"))
@@ -283,6 +289,10 @@ def _build_parser() -> argparse.ArgumentParser:
     groups = parser.add_subparsers(dest="group", required=True,
                                    metavar="COMMAND")
     add_commands(groups)
+    service = groups.add_parser("service", help="serve deterministic tools via MCP stdio or HTTP/webhook")
+    service.add_argument("transport", choices=("stdio", "http"), help="MCP over stdio, or HTTP/webhook")
+    service.add_argument("--host", default="127.0.0.1", help="HTTP bind address (default: %(default)s)")
+    service.add_argument("--port", type=int, default=8765, help="HTTP port (default: %(default)s)")
 
     project = groups.add_parser("project", help="map a search hit or annotation across two aligned records")
     project.add_argument("file_a", help="aligned source FASTA/plain record")

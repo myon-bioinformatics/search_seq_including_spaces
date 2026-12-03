@@ -3,14 +3,8 @@
 No local file paths, URLs, network acquisition or model credentials are accepted
 by tool calls. All protocols share the same explicit schemas and dispatcher.
 """
-import argparse, json, math, sys
+import json, math, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-
-if __package__ in (None, ""):
-    _root = str(Path(__file__).resolve().parents[1])
-    if _root not in sys.path:
-        sys.path.insert(0, _root)
 
 from seqlib.ambiguity_candidates import generate_candidates
 from seqlib.anchor_matcher import find_matches
@@ -191,15 +185,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
 
 
-def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('transport',choices=('stdio','http'),help="MCP over stdio, or HTTP/webhook")
-    parser.add_argument('--host',default='127.0.0.1',help="HTTP bind address (default: %(default)s)")
-    parser.add_argument('--port',type=int,default=8765,help="HTTP port (default: %(default)s)")
-    args=parser.parse_args(argv)
-    if args.transport=='stdio': serve_stdio()
+def serve(transport, *, host="127.0.0.1", port=8765):
+    """Run the selected protocol; ssis.py owns command-line argument parsing."""
+    if transport == "stdio":
+        serve_stdio()
+    elif transport == "http":
+        with HTTPServer((host, port), Handler) as server:
+            server.serve_forever()
     else:
-        with HTTPServer((args.host,args.port),Handler) as server: server.serve_forever()
-
-
-if __name__=='__main__': main()
+        raise ValueError("unknown service transport")
