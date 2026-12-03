@@ -636,7 +636,10 @@ def run_protein_templates(args):
             raise ValueError('--offline requires --fetch')
         bank=local_template_bank(args.ccd_dir)
     else:
-        from cacherecycle import BinaryCache
+        try:
+            from cacherecycle import BinaryCache
+        except ImportError as error:
+            raise ValueError('CCD acquisition requires the pinned CCCC BinaryCache provider') from error
         bank=acquire_template_bank(cache=BinaryCache(args.cache,max_bytes=256*1024),
                                    offline=args.offline)
     return dump(bank),0

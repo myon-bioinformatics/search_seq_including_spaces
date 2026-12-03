@@ -222,7 +222,10 @@ def ideal_protein_heavy(sequence,bank,*,phi_deg=-120.,psi_deg=140.,omega_deg=180
     if not isinstance(sequence,str) or not sequence or any(c not in CANONICAL for c in sequence):
         raise ValueError('canonical protein sequence required')
     templates={c:_validate_template(bank['templates'][c],c) for c in CANONICAL}
-    from pythlib.coordinate_frames import transfer_local_points
+    try:
+        from pythlib.coordinate_frames import transfer_local_points
+    except ImportError as error:
+        raise ValueError('side-chain placement requires the pinned PythDRagoras provider') from error
     model=ideal_protein_backbone(sequence,phi_deg=phi_deg,psi_deg=psi_deg,omega_deg=omega_deg)
     details={}
     diagnostics=[]
