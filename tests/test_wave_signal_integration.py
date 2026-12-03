@@ -42,3 +42,21 @@ class WaveSignalIntegration(unittest.TestCase):
             signal.lowpass([[0.0]], rate=8000, cutoff=4000)
         with self.assertRaises(ValueError):
             signal.magnitude_spectrum([[float("nan")]])
+
+    def test_shared_compact_spectrum_and_noise(self):
+        rate = 8000
+        wave = sample_wave([{"frequency_hz": 440, "amplitude": .5,
+                             "phase_rad": math.pi / 2}],
+                           sample_rate_hz=rate, samples=5120)["values"]
+        values = signal.compact_spectrum([wave], rate=rate, n_fft=256)
+        freqs = signal.spectrum_frequencies(rate=rate, n_fft=256)
+        self.assertEqual(len(values), 129)
+        self.assertAlmostEqual(freqs[max((i for i, v in enumerate(values) if v is not None),
+                                         key=lambda i: values[i])], 440, delta=rate/256)
+        self.assertEqual(signal.compact_spectrum([[0.0]*64], rate=rate, n_fft=256), [None]*129)
+        self.assertEqual(signal.spectrum_chunk([.5]*64, rate=rate, n_fft=256), [.5]*64+[0.0]*192)
+        self.assertEqual(signal.fit_pcm([[.5, 2.0, -2.0]]), [[.25, 1.0, -1.0]])
+        import random
+        rng = random.Random(20261130)
+        self.assertEqual(signal.uniform_noise(samples=16, seed=20261130, amplitude=.4),
+                         [rng.uniform(-.4,.4) for _ in range(16)])
