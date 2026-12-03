@@ -336,11 +336,11 @@ class AudioSpectrumTests(unittest.TestCase):
                     signal.lowpass(samples, rate=RATE, cutoff=500)
 
     def test_window_shape_keyword_only_rate_and_padding_length(self):
-        self.assertEqual(len(signal._hann_periodic(4)), 4)
-        self.assertAlmostEqual(signal._hann_periodic(4)[0], 0.0, places=12)
-        self.assertAlmostEqual(signal._hann_periodic(4)[1], 0.5, places=12)
-        self.assertAlmostEqual(signal._hann_periodic(4)[2], 1.0, places=12)
-        self.assertAlmostEqual(signal._hann_periodic(4)[3], 0.5, places=12)
+        self.assertEqual(len(signal.hann_periodic(4)), 4)
+        self.assertAlmostEqual(signal.hann_periodic(4)[0], 0.0, places=12)
+        self.assertAlmostEqual(signal.hann_periodic(4)[1], 0.5, places=12)
+        self.assertAlmostEqual(signal.hann_periodic(4)[2], 1.0, places=12)
+        self.assertAlmostEqual(signal.hann_periodic(4)[3], 0.5, places=12)
 
         samples = _sine(16, freq=250)
         with self.assertRaises(TypeError):
