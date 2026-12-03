@@ -160,3 +160,15 @@ graph includes the side-chain heavy atoms and original unique template
 edges. The existing native CI lane uses the same pinned six providers
 and synthetic all-20 fixture geometry; no live CCD download, validated
 rotamers, full molecular energy or browser capture is claimed by that test.
+
+
+### Schematic display frame
+
+The backbone template records explicit formal bond details; the heavy-atom
+model already carries reviewed CCD details. The report selects only the
+canonical main-chain atom IDs, retains those bond details, and uses the
+existing PythDRagoras `restore_coordinate_frame` with an explicit 2D identity
+basis and 0.05 display-grid step. The integer local positions are layout
+choices, not quantized experimental coordinates. The resulting positions
+and existing DRAgoWing routes drive the drawing. No replacement scientific
+model or inferred physical bond order is created by the renderer.
