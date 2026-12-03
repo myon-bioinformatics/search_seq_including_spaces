@@ -61,7 +61,7 @@ contract decision before implementation.
 | seqlib.protein.parse.read_fasta | Existing list of `(header, raw)` tuples, including plain-text fallback; unchanged for CLI compatibility |
 | seqlib.protein.parse.Prepared / protein features | Existing protein validation, transform positions and outputs; later adapter may consume SequenceRecord |
 | ssis.py | Existing CLI and input behavior unchanged; this increment adds a library API only |
-| legacy/definition_main.py | Legacy script and CSV behavior unchanged |
+| `legacy/` | Historical input/output records retained; the obsolete batch launcher is removed |
 
 ## Supported input subset
 

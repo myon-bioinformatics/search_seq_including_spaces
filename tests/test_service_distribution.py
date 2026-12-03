@@ -90,6 +90,7 @@ class ServiceDistributionTests(unittest.TestCase):
         self.assertEqual(config["args"][-2:], ["service", "stdio"])
         self.assertEqual(Path(config["args"][1]).name, "ssis.py")
         self.assertFalse(hasattr(sequence_service, "main"))
+        self.assertFalse((ROOT / "legacy" / "definition_main.py").exists())
         invalid = run_cli(ROOT / "ssis.py", "service", "unknown",
                           python_options=("-S",), cwd=ROOT, timeout=20)
         self.assertEqual(invalid.returncode, 2)

@@ -2,7 +2,7 @@
 
 This increment addresses open issues #29 and #30 and implements the executable
 baseline across roadmap #2. Runtime remains Python 3.10+ standard library only;
-all existing protein golden files and the legacy script (now `legacy/definition_main.py`) are retained.
+all existing protein golden files and historical batch inputs/outputs are retained; the obsolete batch launcher is removed.
 
 ## Delivery map
 
@@ -287,7 +287,7 @@ options. `--json` (default) requires exactly one result, including one pattern;
 `--jsonl` emits results incrementally. A later input error exits 2 and may leave
 previously emitted JSONL lines; a prefix does **not** prove whole-input success.
 Malformed input, bad option combinations, limits and I/O errors exit 2 without
-a Python traceback. The legacy script and old protein output schemas are intact.
+a Python traceback. Historical batch records and old protein output schemas are intact.
 
 A pattern pack is `{"schema":"sequence-patterns/1","patterns":[...]}`. Each
 pattern requires unique nonempty `id`, `left`, `right`; optional fields are
