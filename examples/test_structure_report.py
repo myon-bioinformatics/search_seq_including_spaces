@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from structure_report import build_report, acquire_pdb, build_dna_report
+from structure_report import build_report, acquire_pdb, build_dna_report, build_protein_report
 
 
 def pdb_line(i, atom, res, chain, number, x, y):
@@ -147,3 +147,70 @@ class StructureReportTest(unittest.TestCase):
         self.assertEqual(manifest['point_ids'],['a0','a1'])
         self.assertGreater(manifest['error']['max_distance'],0.)
         self.assertIn('Approximate',figure['layout']['title']['text'])
+
+
+    def test_protein_template_geometry_and_preview(self):
+        import math
+        from seqlib.ideal_protein import ideal_protein_backbone, BACKBONE_TEMPLATE
+        model,figure,table,page,preview=build_protein_report(
+            'AGP',preview_options=dict(step=.01,max_error=.01),littlebit_rank=1)
+        self.assertEqual(len(model['nodes']),12)
+        self.assertEqual(len(model['template_bonds']),11)
+        self.assertEqual(len(model['backbone_guides']),2)
+        self.assertEqual(model['coordinate_status'],'idealized')
+        self.assertEqual([a['residue'] for a in model['atoms'][::4]],['ALA','GLY','PRO'])
+        for i in range(1,4):
+            positions=model['positions']
+            for first,last,key in (('N','CA','N_CA'),('CA','C','CA_C'),('C','O','C_O')):
+                self.assertAlmostEqual(math.dist(positions[f'A:{i}:{first}'],positions[f'A:{i}:{last}']),BACKBONE_TEMPLATE[key])
+            if i>1:
+                self.assertAlmostEqual(math.dist(positions[f'A:{i-1}:C'],positions[f'A:{i}:N']),BACKBONE_TEMPLATE['C_N'])
+        self.assertEqual(model['positions'],ideal_protein_backbone('AGP')['positions'])
+        self.assertEqual(preview[0]['point_ids'],model['nodes'])
+        self.assertLessEqual(preview[0]['error']['max_distance'],.01)
+        self.assertEqual(model['littlebit_preview']['point_ids'],model['nodes'])
+        self.assertIn('not a predicted fold',page)
+        self.assertIn('LittleBit candidate',page)
+        self.assertIn('Side chains',table)
+        for bad in ('','AX','agp'):
+            with self.assertRaises(ValueError):
+                ideal_protein_backbone(bad)
+        with self.assertRaises(ValueError):
+            ideal_protein_backbone('AGP',phi_deg=[-60.])
+
+    def test_p53_full_sequence_as_initial_backbone(self):
+        from pathlib import Path
+        from seqlib.ideal_protein import ideal_protein_backbone,read_protein_fasta
+        sequence=read_protein_fasta(Path(__file__).with_name('p53-canonical.fasta'))
+        self.assertEqual(len(sequence),393)
+        model=ideal_protein_backbone(sequence)
+        self.assertEqual(model['sequence_sha256'],'e3ca60f18e3b6e98986ad6749215ee3b7a3abc09c191675213d1f243c035c9a3')
+        self.assertEqual(len(model['nodes']),1572)
+        self.assertEqual(len(model['template_bonds']),1571)
+        self.assertEqual(len(model['backbone_guides']),392)
+
+    def test_missing_carbonyl_is_candidate_only(self):
+        import math
+        from copy import deepcopy
+        from seqlib.ideal_protein import ideal_protein_backbone,propose_missing_backbone_oxygen
+        model=ideal_protein_backbone('AG')
+        graph=dict(schema='structure-graph/1',unit='angstrom',model='1',
+                   source_sha256='fixture',nodes=[])
+        for atom in model['atoms']:
+            if atom['id']=='A:1:O':
+                continue
+            graph['nodes'].append(dict(atom,type='Atom',model='1',source_atom_id=atom['id'],
+                                       altloc='',hetero=False,**dict(zip('xyz',model['positions'][atom['id']]))))
+        observations=dict(schema='structure-observations/1',source_sha256='fixture',
+                          zero_occupancy_atoms=[],unknown_occupancy_atoms=[])
+        request=[dict(chain='A',residue_id='1',residue='ALA')]
+        original=deepcopy(graph)
+        candidate=propose_missing_backbone_oxygen(graph,observations,request)['candidates'][0]
+        self.assertEqual(candidate['status'],'candidate')
+        self.assertEqual(graph,original)
+        self.assertLess(math.dist(candidate['position_angstrom'],model['positions']['A:1:O']),1e-10)
+        self.assertEqual(propose_missing_backbone_oxygen(graph,observations,
+                         [dict(chain='A',residue_id='2',residue='GLY')])['candidates'][0]['status'],'unresolved')
+        next_n=next(a for a in graph['nodes'] if a['id']=='A:2:N')
+        observations['zero_occupancy_atoms']=[next_n]
+        self.assertEqual(propose_missing_backbone_oxygen(graph,observations,request)['candidates'][0]['reason'],'unresolved-anchor')
