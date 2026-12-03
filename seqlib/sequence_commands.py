@@ -431,6 +431,23 @@ def add_commands(groups):
     peptide.add_argument('--psi', type=float, default=140.)
     peptide.add_argument('--omega', type=float, default=180.)
     peptide.set_defaults(handler=run_protein_backbone)
+    templates = groups.add_parser('protein-templates', help='prepare all 20 canonical CCD heavy-atom templates')
+    template_inputs = templates.add_mutually_exclusive_group(required=True)
+    template_inputs.add_argument('--ccd-dir')
+    template_inputs.add_argument('--fetch', action='store_true')
+    templates.add_argument('--cache', default='.cache/structures/ccd')
+    templates.add_argument('--offline', action='store_true')
+    templates.set_defaults(handler=run_protein_templates)
+    heavy = groups.add_parser('protein-heavy', help='assemble an idealized peptide with CCD side chains')
+    heavy_inputs = heavy.add_mutually_exclusive_group(required=True)
+    heavy_inputs.add_argument('sequence', nargs='?')
+    heavy_inputs.add_argument('--fasta')
+    heavy.add_argument('--templates', required=True)
+    heavy.add_argument('--phi', type=float, default=-120.)
+    heavy.add_argument('--psi', type=float, default=140.)
+    heavy.add_argument('--omega', type=float, default=180.)
+    heavy.add_argument('--max-anchor-error', type=float, default=.35)
+    heavy.set_defaults(handler=run_protein_heavy)
     structure = groups.add_parser('structure', help='bounded PDB/mmCIF coordinate geometry')
     structure.add_argument('file')
     structure.add_argument('--input-format', choices=('cif', 'pdb'), default='cif')
@@ -440,6 +457,12 @@ def add_commands(groups):
     structure.add_argument('--output', choices=('geometry', 'graph'), default='geometry')
     structure.add_argument('--model', help='coordinate model to inspect (required for multi-model graph output)')
     structure.set_defaults(handler=run_structure)
+    assignment = groups.add_parser('protein-forcefield', help='compile explicit typed parameters for an idealized protein model')
+    assignment.add_argument('file', help='SSIS idealized protein model JSON')
+    assignment.add_argument('--library', required=True, help='protein-forcefield-library/1 JSON')
+    assignment.add_argument('--selection', required=True, help='explicit residue variants and impropers')
+    assignment.add_argument('--evaluate', action='store_true', help='evaluate the bounded idealized model only')
+    assignment.set_defaults(handler=run_protein_forcefield)
     vacuum = groups.add_parser('vacuum', help='single-point vacuum molecular mechanics from known coordinates and explicit parameters')
     vacuum.add_argument('file', help='PDB or mmCIF coordinate file')
     vacuum.add_argument('--input-format', choices=('pdb', 'cif'), default='cif')
@@ -533,6 +556,21 @@ def run_preprocess(args):
     return body, 0
 
 
+def run_protein_forcefield(args):
+    from seqlib.protein_forcefield import compile_protein_forcefield, evaluate_parameterized_protein
+    def read(path):
+        with open(path, encoding='utf-8') as handle:
+            raw=handle.read(16*1024*1024+1)
+        if len(raw)>16*1024*1024:
+            raise ValueError('force-field JSON exceeds 16 Mi characters')
+        return strict_json(raw)
+    model,library,selection=(read(p) for p in (args.file,args.library,args.selection))
+    if args.evaluate:
+        return dump(evaluate_parameterized_protein(model,library,selection)),0
+    result=compile_protein_forcefield(model,library,selection)
+    return dump(result),0 if result['coverage_complete'] else 2
+
+
 def run_vacuum(args):
     with open(args.file, encoding='utf-8') as handle:
         source = handle.read(16 * 1024 * 1024 + 1)
@@ -610,6 +648,31 @@ def run_protein_backbone(args):
     sequence = args.sequence if args.sequence is not None else read_protein_fasta(args.fasta)
     return dump(ideal_protein_backbone(sequence,phi_deg=args.phi,psi_deg=args.psi,
                                      omega_deg=args.omega)), 0
+
+
+def run_protein_templates(args):
+    from seqlib.protein_templates import acquire_template_bank, local_template_bank
+    if args.ccd_dir:
+        if args.offline:
+            raise ValueError('--offline requires --fetch')
+        bank=local_template_bank(args.ccd_dir)
+    else:
+        try:
+            from cacherecycle import BinaryCache
+        except ImportError as error:
+            raise ValueError('CCD acquisition requires the pinned CCCC BinaryCache provider') from error
+        bank=acquire_template_bank(cache=BinaryCache(args.cache,max_bytes=256*1024),
+                                   offline=args.offline)
+    return dump(bank),0
+
+
+def run_protein_heavy(args):
+    from seqlib.ideal_protein import read_protein_fasta
+    from seqlib.protein_templates import ideal_protein_heavy, read_template_bank
+    sequence=args.sequence if args.sequence is not None else read_protein_fasta(args.fasta)
+    return dump(ideal_protein_heavy(sequence,read_template_bank(args.templates),
+                                  phi_deg=args.phi,psi_deg=args.psi,omega_deg=args.omega,
+                                  max_anchor_error_angstrom=args.max_anchor_error)),0
 
 
 def run_structure(args):

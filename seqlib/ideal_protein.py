@@ -104,7 +104,11 @@ def ideal_protein_backbone(sequence, *, phi_deg=-120., psi_deg=140., omega_deg=1
             'sequence_sha256':sha256(sequence.encode('ascii')).hexdigest(),
             'template':dict(t),'torsions_deg':{'phi':phi,'psi':psi,'omega':omega},
             'nodes':nodes,'positions':positions,'labels':labels,'atoms':atoms,
-            'template_bonds':bonds,'backbone_guides':guides,
+            'template_bonds':bonds,
+            'template_bond_details':[{'atoms':edge,
+                'order':'DOUB' if edge[0].endswith(':C') and edge[1].endswith(':O') else 'SING',
+                'aromatic':False,'source':'peptide-template'} for edge in bonds],
+            'backbone_guides':guides,
             'limitations':'Uniform N/CA/C/O template only; no side chains, hydrogen, OXT, validated force field, steric relaxation or folded structure.'}
 
 

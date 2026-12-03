@@ -12,7 +12,7 @@ There is no new renderer or mandatory runtime dependency.
 ## Reproduce with explicit sibling checkouts
 
 From the SSIS checkout, use the following exact provider revisions for the
-candidate integration (merged provider revisions below):
+merged provider integration:
 
 | Repository | Revision |
 | --- | --- |
@@ -21,7 +21,7 @@ candidate integration (merged provider revisions below):
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `830bb1566b6910edb7debbaf7baffbfd38fc7de9` (merged #47) |
 | TalkCompress | `348b4cc5214d2195e7589a94a8b5cf3f8641f354` (merged #258) |
-| PythDRagoras | `2875ea3d57a704a72b29e4cd0663848c9608fcbe` (merged #111, includes #110) |
+| PythDRagoras | `dafbb2542d63f770b8c614f35dc04f0eba1d11f2` (merged #113, includes #110/#111) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
@@ -112,7 +112,7 @@ a window of up to 12 residues for other consumers. The same existing
 ascii_artist inventory table remains alongside the figures.
 
 It is not a folded p53, not all-atom, and cannot be passed to the current
-256-atom vacuum calculation as if physically complete. Side chains, H,
+256-atom vacuum calculation as if physically complete. Side chains are optional via the CCD bank below; H,
 terminal OXT and steric relaxation remain unimplemented. LittleBit is
 an explicitly lossy optional candidate with measured error, not a
 compression-size or scientific-accuracy claim.
@@ -129,3 +129,83 @@ suite under `python -S`. The wrapper verifies checkout HEADs and actual
 module paths, then covers both the earlier DNA/PDB examples and the
 new protein backbone and candidate regression. No standalone workflow,
 manual trigger, live RCSB request or browser screenshot is introduced.
+
+
+## Add side chains with a cached canonical CCD reference bank
+
+The standard twenty residue topologies are checked against the explicit
+CCD atom/bond rows. Source SHA-256 and parsed template SHA-256 are retained.
+H and terminal OXT are excluded. PythDRagoras #113 performs the rigid
+transfer; SSIS retains all backbone coordinates and reports anchor and
+bond residuals. This is not a folded or relaxed protein.
+
+Using the same pinned sibling PYTHONPATH:
+
+```sh
+python -S ssis.py protein-templates --fetch > bank.json
+python -S ssis.py protein-heavy --fasta examples/p53-canonical.fasta --templates bank.json
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --ccd-bank bank.json --preview-step 0.01 --preview-max-error 0.01 --out build/p53-heavy
+```
+
+Or a single explicitly network-enabled invocation on first use, followed
+by offline reuse of the CCCC source cache:
+
+```sh
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --fetch-ccd --out build/p53-heavy
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --fetch-ccd --offline --out build/p53-heavy
+```
+
+The existing 2D backbone schematic is unchanged, while the existing 3D
+graph includes the side-chain heavy atoms and original unique template
+edges. The existing native CI lane uses the same pinned six providers
+and synthetic all-20 fixture geometry; no live CCD download, validated
+rotamers, full molecular energy or browser capture is claimed by that test.
+
+
+## Explicit real-data benchmark (no live request in normal CI)
+
+Use the same pinned sibling PYTHONPATH above. The benchmark requires a new
+output directory so the first acquisition and parsed cache population really
+start cold. It then restores the exact source offline, checks the parsed
+TNR1/CCZ1 roundtrip bit-for-bit, builds the original and approximate reports
+with the same warm parsed cache, and independently restores the TNI1 packet
+from CCZ1 to verify marker IDs, guide paths and errors.
+
+```sh
+python -S examples/structure_benchmark.py --pdb 3KMD --preview-step 0.01 --preview-max-error 0.01 --out build/3kmd-benchmark
+```
+
+`benchmark.json` records the actual source SHA-256, model, counts, Python/OS,
+wall-clock seconds and file byte counts. TNR1/parsed CCZ1 cover all parsed
+atoms; TNI1/preview cover the selected model only. Compare the raw XYZ
+binary64 baseline (24 bytes per point) with TNR1 and TNI1, and include the
+preview manifest (point identities, basis, origin, errors) when comparing
+restorable preview sizes. Parsed CCZ1 includes metadata; it is not simply
+a coordinate-only file. Cache timings include the respective read/write and
+integrity checks; nested TNR1 timings must not be added to their parent
+timings. Report timings include graph construction and figure/HTML generation,
+not browser/WebGL execution. Each run provides one sample, not a throughput
+claim; repeat in new output directories to compare variation.
+
+The generated HTML and both figure JSONs are retained for inspection;
+the source, parsed and preview caches remain separately verifiable.
+The benchmark fails instead of reporting success if exact bytes/float bits,
+guide paths, authoritative graph/figure, independent preview restoration or
+the maximum error contract disagree. Browser render time is explicitly null.
+
+The existing pinned-provider native pytest lane discovers the new synthetic
+benchmark regression automatically; it uses SSIS Client with a deterministic
+transport and the real codec/cache/render APIs, not a live RCSB request.
+3KMD live retrieval, numerical results and browser rendering have not yet
+been measured in the editing environment; do not substitute synthetic results.
+
+### Schematic display frame
+
+The backbone template records explicit formal bond details; the heavy-atom
+model already carries reviewed CCD details. The report selects only the
+canonical main-chain atom IDs, retains those bond details, and uses the
+existing PythDRagoras `restore_coordinate_frame` with an explicit 2D identity
+basis and 0.05 display-grid step. The integer local positions are layout
+choices, not quantized experimental coordinates. The resulting positions
+and existing DRAgoWing routes drive the drawing. No replacement scientific
+model or inferred physical bond order is created by the renderer.

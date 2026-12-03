@@ -114,11 +114,11 @@ def build_dna_report(sequence, *, preview_options=None):
 
 def _protein_figure(model, positions, *, approximate=False):
     from dragowing import graph_figure
-    colors={'N':'#246bce','C':'#7b8794','O':'#d54747'}
+    colors={'N':'#246bce','C':'#7b8794','O':'#d54747','S':'#c39516'}
     figure=graph_figure(model['nodes'],model['template_bonds'],dims=3,positions=positions,
                         labels='none',node_labels=model['labels'],
                         node_colors=[colors[a['element']] for a in model['atoms']],
-                        title=('Approximate' if approximate else 'Idealized')+' protein backbone')
+                        title=('Approximate' if approximate else 'Idealized')+(' protein heavy atoms' if model['schema']=='ideal-protein-heavy/1' else ' protein backbone'))
     for trace in figure['data']:
         if trace.get('ids'):
             trace['marker']['size']=4
@@ -131,33 +131,41 @@ def _protein_figure(model, positions, *, approximate=False):
 def protein_schematic_figure(model, *, start=1, count=None):
     """A bounded 2D topology excerpt; display coordinates are not angstroms.
 
-    Consume the ideal-protein-backbone/1 model's actual atom IDs and template
-    bonds. Carbonyls use the conventional formal double-line depiction, not
-    two physical bonds or inferred bond orders from measured coordinates.
+    Consume the canonical model's actual atom IDs, template edges and
+    recorded formal bond orders. The local identity frame is an explicit
+    display grid, not reconstructed physical geometry.
     """
     from dragowing import graph_figure
-    if model.get('schema') != 'ideal-protein-backbone/1':
-        raise ValueError('ideal protein backbone model required')
+    from pythlib.coordinate_frames import restore_coordinate_frame
+    if model.get('schema') not in ('ideal-protein-backbone/1', 'ideal-protein-heavy/1'):
+        raise ValueError('ideal protein model required')
     total = len(model['sequence'])
     if type(start) is not int or not 1 <= start <= total:
         raise ValueError('start must be a valid 1-based residue index')
     count = min(3, total - start + 1) if count is None else count
     if type(count) is not int or not 1 <= count <= min(12, total - start + 1):
         raise ValueError('count must select 1..12 available residues')
-    offsets = {'N': (0., .2), 'CA': (1., -.5), 'C': (2., .2), 'O': (2.5, 1.25)}
+    offsets = {'N': (0, 4), 'CA': (20, -10), 'C': (40, 4), 'O': (50, 25)}
     colors = {'N': '#246bce', 'C': '#7b8794', 'O': '#d54747'}
-    atoms = [a for a in model['atoms'] if start <= int(a['residue_id']) < start + count]
+    atoms = [a for a in model['atoms'] if a['name'] in offsets
+             and start <= int(a['residue_id']) < start + count]
     nodes = [a['id'] for a in atoms]
-    positions = {a['id']: (3.3 * (int(a['residue_id']) - start) + offsets[a['name']][0],
-                           offsets[a['name']][1]) for a in atoms}
+    coefficients = [[66 * (int(a['residue_id']) - start) + offsets[a['name']][0],
+                     offsets[a['name']][1]] for a in atoms]
+    frame = {'origin': [0., 0.], 'basis': [[1., 0.], [0., 1.]], 'step': .05,
+             'coefficients': coefficients}
+    positions = dict(zip(nodes, restore_coordinate_frame(**frame), strict=True))
     by_id = {a['id']: a for a in atoms}
     selected = set(nodes)
     bonds = [list(e) for e in model['template_bonds'] if set(e) <= selected]
     # Only expand the formal carbonyl depiction for drawing. The source graph
     # retains one unique edge per bonded pair; do not feed the expanded edges
     # to scientific computations.
-    orders = [2 if {by_id[a]['name'], by_id[b]['name']} == {'C', 'O'} else 1
-              for a, b in bonds]
+    details = {frozenset(d['atoms']): d for d in model['template_bond_details']}
+    bond_details = [details[frozenset(edge)] for edge in bonds]
+    # Delocalized/aromatic orders remain explicit metadata; no guessed
+    # multiplicity. The parallel graph routes are only a drawing convention.
+    orders = [{'SING': 1, 'DOUB': 2, 'TRIP': 3}.get(d['order'], 1) for d in bond_details]
     display_edges = [e for e, order in zip(bonds, orders) for _ in range(order)]
     figure = graph_figure(nodes, display_edges, dims=2, positions=positions,
                           node_labels={a['id']: 'Cα' if a['name'] == 'CA' else a['name']
@@ -171,32 +179,48 @@ def protein_schematic_figure(model, *, start=1, count=None):
     marks['marker'].update(size=32, line={'width': 0})
     figure['layout'].update(meta={'coordinate_status': 'schematic',
                                   'residue_start': start, 'residue_count': count,
-                                  'template_bonds': bonds, 'formal_display_orders': orders},
+                                  'template_bonds': bonds, 'formal_display_orders': orders,
+                                  'template_bond_details': bond_details,
+                                  'display_frame': frame},
                             margin={'l': 20, 'r': 20, 't': 60, 'b': 20},
-                            annotations=[{'x': 3.3 * (i - start) + 1., 'y': -1.1,
+                            annotations=[{'x': positions[f'A:{i}:CA'][0], 'y': -1.1,
                                           'text': f"{by_id[f'A:{i}:CA']['residue']} {i}",
                                           'showarrow': False}
                                          for i in range(start, start + count)])
-    figure['layout']['xaxis']['range'] = [-.65, 3.3 * (count - 1) + 3.15]
+    figure['layout']['xaxis']['range'] = [-.65, max(p[0] for p in positions.values()) + .65]
     figure['layout']['yaxis']['range'] = [-1.5, 1.85]
     figure['config'] = {'responsive': True, 'displaylogo': False}
     return figure
 
 
 def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
-                         littlebit_max_error=None):
+                         littlebit_max_error=None, ccd_bank=None):
     from seqlib.ideal_protein import ideal_protein_backbone
     from ascii_artist import render_table
     from pysaiyanweboo import plotly_figure, remote_scripts, render_document
-    model=ideal_protein_backbone(sequence)
+    if ccd_bank is None:
+        model=ideal_protein_backbone(sequence)
+    else:
+        from seqlib.protein_templates import ideal_protein_heavy
+        model=ideal_protein_heavy(sequence,ccd_bank)
+    heavy=ccd_bank is not None
     figure=_protein_figure(model,model['positions'])
-    table=render_table([['Residues',len(sequence)],['Modeled backbone atoms',len(model['nodes'])],
-                        ['Template bonds',len(model['template_bonds'])],
-                        ['Side chains / H / OXT','Not generated']],
-                       headers=('Protein template','Value'))
-    body=('<h1>Idealized protein backbone</h1>'
-          '<p>Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
-          'all-atom structure, or experimental result.</p>'
+    rows=[['Residues',len(sequence)],['Modeled backbone atoms',4*len(sequence)],
+          ['Template bonds',len(model['template_bonds'])]]
+    if heavy:
+        rows += [['Modeled side-chain heavy atoms',len(model['nodes'])-4*len(sequence)],
+                 ['H / OXT','Not generated'],
+                 ['Max anchor residual (Å)',max(d['anchor_max_error_angstrom'] for d in model['placement_diagnostics'])],
+                 ['Max bond residual (Å)',max(d['bond_max_deviation_angstrom'] for d in model['placement_diagnostics'])]]
+        description=('Sequence-derived backbone and CCD side-chain initial geometry, not a predicted fold, '
+                     'relaxed all-atom structure or experimental result.')
+    else:
+        rows += [['Side chains / H / OXT','Not generated']]
+        description=('Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
+                     'all-atom structure, or experimental result.')
+    table=render_table(rows,headers=('Protein template','Value'))
+    title='Idealized protein heavy atoms' if heavy else 'Idealized protein backbone'
+    body=(f'<h1>{title}</h1><p>{description}</p>'
           f'<pre>{escape(table)}</pre>'+plotly_figure(figure,div_id='structure',height=650))
     schematic = protein_schematic_figure(model)
     body += ('<h2>Protein backbone schematic</h2>'
@@ -349,6 +373,9 @@ def main():
     inputs.add_argument('--dna', help='generate an ideal DNA residue guide from uppercase sequence')
     inputs.add_argument('--protein', help='generate ideal peptide backbone from sequence')
     inputs.add_argument('--protein-fasta', type=Path, help='generate ideal backbone from one FASTA record')
+    ccd=parser.add_mutually_exclusive_group()
+    ccd.add_argument('--ccd-bank', type=Path, help='prepared canonical CCD bank JSON')
+    ccd.add_argument('--fetch-ccd', action='store_true', help='explicitly acquire/cache canonical CCD reference templates')
     parser.add_argument('--cache', type=Path, default=Path('.cache/structures'))
     parser.add_argument('--format', choices=('cif', 'pdb'), default='cif')
     parser.add_argument('--offline', action='store_true')
@@ -374,15 +401,26 @@ def main():
         parser.error('--littlebit-rank currently requires --protein or --protein-fasta')
     if args.littlebit_max_error is not None and args.littlebit_rank is None:
         parser.error('--littlebit-max-error requires --littlebit-rank')
+    if (args.ccd_bank or args.fetch_ccd) and not protein_requested:
+        parser.error('CCD templates require a protein sequence input')
     littlebit=None
     if protein_requested:
-        if args.parameters or args.allow_partial or args.model or args.offline:
-            parser.error('ideal protein backbone is not a parameterized atomic model')
+        if args.parameters or args.allow_partial or args.model or (args.offline and not args.fetch_ccd):
+            parser.error('ideal protein is not a parameterized atomic model; offline requires --fetch-ccd')
         from seqlib.ideal_protein import read_protein_fasta
         sequence=args.protein if args.protein is not None else read_protein_fasta(args.protein_fasta)
+        bank=None
+        if args.ccd_bank:
+            from seqlib.protein_templates import read_template_bank
+            bank=read_template_bank(args.ccd_bank)
+        elif args.fetch_ccd:
+            from cacherecycle import BinaryCache
+            from seqlib.protein_templates import acquire_template_bank, MAX_CCD_BYTES
+            bank=acquire_template_bank(cache=BinaryCache(args.cache/'ccd',max_bytes=MAX_CCD_BYTES),
+                                       offline=args.offline)
         graph,figure,table,page,preview=build_protein_report(
             sequence,preview_options=preview_options,littlebit_rank=args.littlebit_rank,
-            littlebit_max_error=args.littlebit_max_error)
+            littlebit_max_error=args.littlebit_max_error,ccd_bank=bank)
         littlebit=graph.pop('littlebit_preview',None)
         paths=graph['backbone_guides']
         observations=evaluation=None

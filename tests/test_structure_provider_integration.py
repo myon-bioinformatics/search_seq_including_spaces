@@ -7,7 +7,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PROVIDERS={
-    'PythDRagoras':'2875ea3d57a704a72b29e4cd0663848c9608fcbe',
+    'PythDRagoras':'dafbb2542d63f770b8c614f35dc04f0eba1d11f2',
     'DRAgoWing':'5dc3d1c6f3544f9c1c9a797e121a036185c7b026',
     'ascii_artist':'8a949281b74a78c6f8f11d828cf1c2bbac787a94',
     'PySaiyanWeBoo':'73afd827d88a08e9d1fa4913c9de37dfc136be32',
@@ -37,7 +37,7 @@ class StructureProviderIntegrationTests(unittest.TestCase):
             'assert all(pathlib.Path(importlib.import_module(m).__file__).resolve()'
             '.is_relative_to(root/r) for m,r in providers); '
             'suite=unittest.defaultTestLoader.discover("examples",pattern="test_structure_report.py"); '
-            'assert suite.countTestCases() >= 9; '
+            'assert suite.countTestCases() >= 12; '
             'sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())'
         )
         run=subprocess.run([sys.executable,'-S','-c',script,str(root)],cwd=ROOT,env=env,

@@ -201,6 +201,13 @@ class StructureReportTest(unittest.TestCase):
         self.assertIn(['A:1:C', 'A:2:N'], bonds)
         self.assertIn(['A:2:C', 'A:3:N'], bonds)
         self.assertEqual(meta['formal_display_orders'].count(2), 3)
+        self.assertEqual(meta['template_bond_details'], [
+            d for d in model['template_bond_details'] if set(d['atoms']) <= set(marks['ids'])])
+        self.assertEqual([d['atoms'] for d in model['template_bond_details']], model['template_bonds'])
+        from pythlib.coordinate_frames import restore_coordinate_frame
+        frame = meta['display_frame']
+        self.assertEqual(frame['basis'], [[1., 0.], [0., 1.]])
+        self.assertEqual(restore_coordinate_frame(**frame), [list(p) for p in zip(marks['x'], marks['y'])])
         display = [e for t in spec['data'] if t.get('mode') == 'lines'
                    for e in t['meta']['edges']]
         self.assertEqual(len(display), 14)
@@ -269,3 +276,134 @@ class StructureReportTest(unittest.TestCase):
         run=subprocess.run([sys.executable,'-S',str(root/'ssis.py'),'protein-backbone','AGP'],
                            cwd=root,capture_output=True,text=True,check=True,timeout=20)
         self.assertEqual(json.loads(run.stdout),ideal_protein_backbone('AGP'))
+
+
+    def test_ccd_bank_cached_all_twenty_and_sidechain_report(self):
+        # Synthetic geometry for transport and topology only, never a
+        # substitute for the live CCD reference conformations.
+        from seqlib.protein_templates import (residue_topology, acquire_template_bank,
+                                             ideal_protein_heavy)
+        from seqlib.ideal_protein import ideal_protein_backbone
+        from seqlib.protein.residues import CANONICAL, RESIDUES
+        from cacherecycle import BinaryCache
+        from tempfile import TemporaryDirectory
+        from copy import deepcopy
+        import math
+        sequence='ACDEFGHIKLMNPQRSTVWY'
+        by_residue={RESIDUES[c].name3.upper():c for c in CANONICAL}
+        sources={}
+        for code in sequence:
+            residue=RESIDUES[code].name3.upper()
+            names,bonds=residue_topology(code)
+            backbone=ideal_protein_backbone(code)
+            pos={name:backbone['positions']['A:1:'+name] for name in ('N','CA','C','O')}
+            side=sorted(names-set(pos))
+            for i,name in enumerate(side):
+                theta=math.tau*i/len(side)
+                pos[name]=[pos['CA'][0],1.4*math.cos(theta),1.4*math.sin(theta)]
+            fields=['comp_id','atom_id','type_symbol','pdbx_stereo_config']+[
+                'pdbx_model_Cartn_'+axis+'_ideal' for axis in 'xyz']
+            lines=['data_'+residue,'loop_']+['_chem_comp_atom.'+f for f in fields]
+            for name in sorted(names):
+                lines.append(' '.join([residue,name,name[0],'N',*(str(v) for v in pos[name])]))
+            lines+=['#','loop_']+['_chem_comp_bond.'+f for f in
+                       ('comp_id','atom_id_1','atom_id_2','value_order','pdbx_aromatic_flag')]
+            lines += [' '.join([residue,a,b,'DOUB' if {a,b}=={'C','O'} else 'SING',
+                                'Y' if code=='W' and {a,b}=={'CE2','CZ2'} else 'N'])
+                      for a,b in sorted(bonds)]
+            sources[residue]=('\n'.join(lines)+'\n#\n').encode()
+        requests=[]
+        def transport(url,**kwargs):
+            residue=url.rsplit('/',1)[1].removesuffix('.cif')
+            requests.append(residue)
+            return sources[residue]
+        with TemporaryDirectory() as root:
+            cache=BinaryCache(root)
+            bank=acquire_template_bank(cache=cache,transport=transport)
+            self.assertCountEqual(requests,by_residue)
+            self.assertEqual(bank,acquire_template_bank(cache=cache,offline=True))
+            self.assertEqual(len(requests),20)
+            with TemporaryDirectory() as empty:
+                with self.assertRaisesRegex(ValueError,'offline CCD cache miss'):
+                    acquire_template_bank(cache=BinaryCache(empty),offline=True)
+        original=ideal_protein_backbone(sequence)
+        model,figure,table,page,preview=build_protein_report(
+            sequence,ccd_bank=bank,preview_options=dict(step=.01,max_error=.01))
+        self.assertEqual(model['schema'],'ideal-protein-heavy/1')
+        self.assertEqual(model['nodes'][:len(original['nodes'])],original['nodes'])
+        self.assertEqual({i:model['positions'][i] for i in original['nodes']},original['positions'])
+        self.assertEqual(len(model['nodes']),167)
+        self.assertEqual(len(set(model['nodes'])),len(model['nodes']))
+        self.assertEqual(len(model['template_bonds']),len(model['template_bond_details']))
+        self.assertIn(['A:13:CD','A:13:N'],model['template_bonds'])
+        aromatic=[b for b in model['template_bond_details'] if b['aromatic']]
+        self.assertEqual(len(aromatic),1)
+        self.assertEqual(set(aromatic[0]['atoms']),{'A:19:CE2','A:19:CZ2'})
+        self.assertEqual(preview[0]['point_ids'],model['nodes'])
+        marks=next(t for t in figure['data'] if t.get('ids'))
+        self.assertEqual(marks['ids'],model['nodes'])
+        self.assertIn('protein-schematic',page)
+        self.assertIn('Modeled side-chain heavy atoms',table)
+        self.assertTrue(all(d['anchor_max_error_angstrom']<1e-10 for d in model['placement_diagnostics']))
+        tampered=deepcopy(bank)
+        tampered['templates']['A']['atoms']['CB']['stereo']='R'
+        with self.assertRaisesRegex(ValueError,'digest mismatch'):
+            ideal_protein_heavy('A',tampered)
+        from pathlib import Path
+        from seqlib.ideal_protein import read_protein_fasta
+        p53=read_protein_fasta(Path(__file__).with_name('p53-canonical.fasta'))
+        built=ideal_protein_heavy(p53,bank)
+        self.assertEqual(len(built['nodes']),sum(len(residue_topology(c)[0]) for c in p53))
+        self.assertEqual(len(built['sequence']),393)
+        self.assertEqual(len(built['ccd_sources']),len(set(p53)))
+
+class StructureBenchmarkTest(unittest.TestCase):
+    def test_cold_warm_benchmark_with_real_providers(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from seqlib.acquisition import Client
+        from structure_benchmark import benchmark
+        import json
+
+        # Deterministic synthetic input, not a substitute for a live 3KMD run.
+        data = ('\n'.join([pdb_line(1,'CA','ALA','A',1,.123,-0.),
+                           pdb_line(2,'CA','GLY','A',2,3.923,0.),
+                           pdb_line(3,"C4'",'DA','E',1,0.,5.),
+                           pdb_line(4,"C4'",'DT','E',2,6.,5.)])+'\n').encode()
+        calls = []
+
+        def transport(url, **kwargs):
+            calls.append(url)
+            return data
+
+        def client(**kwargs):
+            kwargs.setdefault('transport', transport)
+            return Client(**kwargs)
+
+        with TemporaryDirectory() as root, patch('seqlib.acquisition.Client', side_effect=client):
+            out = Path(root)/'benchmark'
+            result = benchmark('0SYN',out,format='pdb')
+            self.assertEqual(calls, ['https://files.rcsb.org/download/0SYN.pdb'])
+            self.assertEqual(result['source_sha256'],hashlib.sha256(data).hexdigest())
+            self.assertEqual(result['parsed_atoms'],4)
+            self.assertEqual(result['preview_atoms'],4)
+            self.assertEqual(result['sizes_bytes']['source_utf8'],len(data))
+            self.assertEqual(result['sizes_bytes']['parsed_xyz_binary64'],96)
+            self.assertEqual(result['exact_max_error_angstrom'],0.)
+            self.assertEqual(result['exact_rms_error_angstrom'],0.)
+            self.assertGreater(result['preview_max_error_angstrom'],0.)
+            self.assertLessEqual(result['preview_max_error_angstrom'],.01)
+            self.assertLessEqual(result['preview_rms_error_angstrom'],
+                                 result['preview_max_error_angstrom'])
+            self.assertTrue(all(t >= 0 for t in result['seconds'].values()))
+            self.assertIsNone(result['browser_render_seconds'])
+            self.assertEqual(json.loads((out/'benchmark.json').read_text(encoding='utf-8')),result)
+            self.assertEqual((out/'preview.tni').stat().st_size,result['sizes_bytes']['tni1_packet'])
+            self.assertTrue((out/'structure.html').is_file())
+            with self.assertRaises(FileExistsError):
+                benchmark('0SYN',out,format='pdb')
+            with self.assertRaisesRegex(ValueError,'exceeds requested max error'):
+                benchmark('0SYN',Path(root)/'rejected',format='pdb',max_error=0.)
+            self.assertFalse((Path(root)/'rejected'/'benchmark.json').exists())
+
