@@ -9,10 +9,9 @@ For local runs, choose a fresh destination (existing evidence is never overwritt
 uv run --locked pytest -p vendor.xprobe_pytest --xprobe-jsonl=reports/local-001.jsonl --xprobe-repository=myon-bioinformatics/SciSeqInfSuites
 ```
 
-The vendored adapter is byte-for-byte from xprobe commit
-`326acd667e13b21bf53ccc1590af960edf8cbf6c`, `scripts/xprobe_pytest.py`.
-Its license lives in `vendor/`; commit/blob/SHA-256 identity for all shared
-vendor files is recorded in `vendor.lock.json`. Update from a reviewed upstream
+The vendored adapter originates from xprobe `scripts/xprobe_pytest.py`.
+Its license lives in `vendor/`; the current commit/blob/SHA-256 identity for all
+shared vendor files is recorded in `vendor.lock.json`. Update from a reviewed upstream
 commit and refresh the lock together.
 
 Records distinguish setup/call/teardown and collection, with native failure,
@@ -37,9 +36,8 @@ Use the pinned local helper; no separate xprobe checkout is required:
 python -S -c "from pathlib import Path; from vendor.xprobe import corpus_from_json, merge_cases; rows = corpus_from_json(Path('reports/local-001.jsonl').read_text(encoding='utf-8'), jsonl=True); print(len(merge_cases(rows)))"
 ```
 
-`vendor/xprobe.py` is byte-for-byte from merged upstream receipt-helper revision
-`642999cea4185a68bffa7f7ccc46bd78dde03e5a` ([paired xprobe PR #5](https://github.com/myon-bioinformatics/xprobe/pull/5)), with identity
-recorded in `vendor.lock.json` and the shared `vendor/xprobe-LICENSE`.
+`vendor/xprobe.py` has its current upstream identity recorded in
+`vendor.lock.json` and uses the shared `vendor/xprobe-LICENSE`.
 Use `vendor.xprobe.corpus_from_json(text, jsonl=True)` to validate observations,
 `merge_cases(*corpora)` to deduplicate identical IDs (conflicts raise), and
 `corpus_to_json(rows, jsonl=True)` to serialize them. Preserve run IDs when merging;
@@ -52,14 +50,10 @@ receipt does not make a failed run pass: compare its preserved exit status with
 the producer process. Missing finish, dropped observations, mixed runs and
 malformed/count-inconsistent evidence raise ValueError.
 
-The vendor update and removal of local envelope/identity checks are part of this
-same SearchSeq PR #24. The upstream receipt tests and adapter integration own
-xfail/XPASS/setup/teardown and corrupt-evidence coverage; the local nested smoke
-test runs a real reader assertion failure and checks the adapter/helper connection.
-FASTA/FASTQ domain regressions remain here. xprobe PR #5 was merged first;
-this pin references its squash merge commit. Before merging SearchSeq #24,
-verify CI and workflow validation on the consumer's repinned current head.
-Future upstream revisions must refresh this pin and `vendor.lock.json` checks.
+The upstream receipt tests and adapter integration own xfail/XPASS/setup/teardown
+and corrupt-evidence coverage; the local nested smoke test checks the
+adapter/helper connection on a real reader assertion failure.
+FASTA/FASTQ domain regressions remain here. Update vendor bytes and lock together.
 Keep downloaded artifacts in separate job directories so identical filenames
 do not overwrite each other. Run IDs distinguish observations across jobs.
 
@@ -70,7 +64,10 @@ linked by `origin_id`; this adapter does not infer causes or ingest chat history
 
 CodeQL is deliberately removed from this repository's CI. The behavior gates
 are `python -S -m unittest discover -s tests` plus the locked `uv run --locked pytest` suite on
-Python 3.11–3.15; a failed test retains its nonzero status. Workflow changes are
+Python 3.11, 3.12 and 3.15 on Linux. The same test matrix also uses Python 3.15
+on Windows/macOS for both the stdlib smoke and locked pytest. Python 3.10
+retains the shared stdlib-only reader smoke.
+A failed test retains its nonzero status. Workflow changes are
 checked by the `actionlint` job in CI (the parent's shared reusable workflow).
 Docs-only changes do not trigger the CI workflow.
 
@@ -81,7 +78,7 @@ Docs-only changes do not trigger the CI workflow.
 | Cross-repository adapter integrity | `tests/test_fleet.py` (`fleet_check.check_lock` with `commits=` / `sources=`, `test_pinned_runtime_helper`): lock entries and vendored xprobe helper/adapter bytes |
 | Shared receipt validation | xprobe `tests/test_pytest_receipt.py` and `tests/test_pytest_adapter.py`: generic receipt corruption, all native outcomes, truncation/interruption and producer integration |
 | Reader evidence integration | `test_native_failure_evidence`: runs a real reader assertion failure through the vendored adapter, calls the shared receipt validator, checks preserved exit status and omitted private diagnostics |
-| Shared JUnit identity | `myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@1eda992aa6fa31a902e2c06428e53ab17e8fe3c1`: collects the five exact matrix report paths, runs even after test failure and preserves collection evidence |
+| Shared JUnit identity | `myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main`: collects the exact reports for the current event (one Linux report on PRs; three Linux and two portability reports on main/schedule), runs even after producer failure and preserves collection evidence |
 
 The shared collector checks report identity/completeness; pytest checks behavior.
 Neither a successfully collected report nor a complete native finish receipt

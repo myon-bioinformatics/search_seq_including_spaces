@@ -14,7 +14,7 @@
 
 - Narrowly, find sequences including nucleotide (or amino acid) spaces and output the results to CSV files.
 - Broadly, you can find the specific sequences of front and back while ignoring the middle sequences.
-- Language: Python (CI-tested on 3.10–3.14)
+- Language: Python (CI lanes: 3.10 runtime; 3.11, 3.12, 3.15 development)
 >__Note__ Bioinformatics tips are collected on the [repository Wiki](https://github.com/myon-bioinformatics/SciSeqInfSuites/wiki).
 
 ![GitHub license](https://img.shields.io/github/license/myon-bioinformatics/SciSeqInfSuites)
@@ -117,7 +117,7 @@ python -S ssis.py wave --sample-rate 100 --samples 100 --component 3 0.5 0 --com
 The JSON `ssis-wave/1` contains explicit time coordinates, amplitudes, input components and sampling parameters. Limits: 32 components, 100,000 samples and 1,000,000 component evaluations. Floating-point results are deterministic for the same runtime; use tolerance-based numerical comparisons across runtimes.
 
 ## Protein sequence tools (in development)
-Standard library only. CI-tested on Python 3.10–3.14. Values are sequence-derived hints, not structure.
+Standard library only. Development CI uses Python 3.11, 3.12 and 3.15. Values are sequence-derived hints, not structure.
 
 ```sh
 python ssis.py fasta validate in.fasta
@@ -211,9 +211,9 @@ JSONL and JUnit while retaining the `python -S` runtime isolation lane. See
 ## Runtime and development Python policy
 
 The standard-library runtime supports Python 3.10+ (✅ 3.12 confirmed by SHA comparison / 🧪 built and tested on the newest 3.x / ⭐ recommended: the newest 3.x); this change preserves the
-existing runtime floor. The separate `runtime-compatibility` CI lane executes
-behavior tests with `python -S`, without installing pytest or any third-party
-package. Development/test environments use Python 3.11+ and a committed uv lock:
+existing runtime floor. The shared stdlib runtime job in `ci.yml` checks Python 3.10
+with `python -S`, without installing pytest or any third-party package.
+Development/test environments use Python 3.11+ and a committed uv lock:
 
 ```sh
 uv sync --locked --python 3.11
@@ -230,9 +230,11 @@ including those from the actions organization, is also pinned to a full commit
 SHA with its release tag as a comment. Setup actions
 using Node 24 require runner 2.327.1 or newer (GitHub-hosted runners are used).
 
-CI also exercises the stdlib runtime floor and Python 3.14 on Windows and macOS.
-Dependency-bearing portability tests use locked uv environments on Python 3.11+;
-raw JUnit reports from both operating systems are required by the identity collector.
+CI checks the stdlib runtime floor on Linux, Windows and macOS. One test matrix
+owns all locked pytest environments, including Windows and macOS at Python 3.15.
+Each producer preserves native observations and its exact JUnit report for the
+unified identity collector.
+Intermediate Python 3.13/3.14 lanes are not independently scheduled.
 
 ## Discover production entry points
 
