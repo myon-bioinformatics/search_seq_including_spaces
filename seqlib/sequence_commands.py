@@ -25,6 +25,7 @@ from seqlib.vacuum_reference import (isolated_pair_reference, bracketed_pair_min
 from seqlib.acquisition import Client
 from seqlib.jev_adapter import JevClassifier
 from seqlib.sequence_router import route_item
+from seqlib.wave import sample_wave
 
 
 def dump(value, indent=None):
@@ -287,7 +288,21 @@ def output_arguments(parser):
     output.add_argument('--json', action='store_true', help='require one result (default)')
 
 
+def run_wave(args):
+    components = [{"frequency_hz": f, "amplitude": a, "phase_rad": phase}
+                  for f, a, phase in args.component]
+    return dump(sample_wave(components, sample_rate_hz=args.sample_rate,
+                            samples=args.samples, offset=args.offset)), 0
+
+
 def add_commands(groups):
+    wave = groups.add_parser('wave', help='sample a bounded sinusoidal superposition as JSON')
+    wave.add_argument('--sample-rate', type=float, required=True, help='sample rate [Hz]')
+    wave.add_argument('--samples', type=int, required=True)
+    wave.add_argument('--component', type=float, nargs=3, action='append', required=True,
+                      metavar=('HZ', 'AMPLITUDE', 'PHASE_RAD'))
+    wave.add_argument('--offset', type=float, default=0)
+    wave.set_defaults(handler=run_wave)
     discover = groups.add_parser('discover', help='list candidate sequence inputs by filename; no content validation')
     discover.add_argument('root')
     discover.add_argument('--format', dest='formats', action='append', choices=SEQUENCE_FORMATS)
