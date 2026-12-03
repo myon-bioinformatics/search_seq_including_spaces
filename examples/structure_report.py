@@ -128,6 +128,61 @@ def _protein_figure(model, positions, *, approximate=False):
     return figure
 
 
+def protein_schematic_figure(model, *, start=1, count=None):
+    """A bounded 2D topology excerpt; display coordinates are not angstroms.
+
+    Consume the ideal-protein-backbone/1 model's actual atom IDs and template
+    bonds. Carbonyls use the conventional formal double-line depiction, not
+    two physical bonds or inferred bond orders from measured coordinates.
+    """
+    from dragowing import graph_figure
+    if model.get('schema') != 'ideal-protein-backbone/1':
+        raise ValueError('ideal protein backbone model required')
+    total = len(model['sequence'])
+    if type(start) is not int or not 1 <= start <= total:
+        raise ValueError('start must be a valid 1-based residue index')
+    count = min(3, total - start + 1) if count is None else count
+    if type(count) is not int or not 1 <= count <= min(12, total - start + 1):
+        raise ValueError('count must select 1..12 available residues')
+    offsets = {'N': (0., .2), 'CA': (1., -.5), 'C': (2., .2), 'O': (2.5, 1.25)}
+    colors = {'N': '#246bce', 'C': '#7b8794', 'O': '#d54747'}
+    atoms = [a for a in model['atoms'] if start <= int(a['residue_id']) < start + count]
+    nodes = [a['id'] for a in atoms]
+    positions = {a['id']: (3.3 * (int(a['residue_id']) - start) + offsets[a['name']][0],
+                           offsets[a['name']][1]) for a in atoms}
+    by_id = {a['id']: a for a in atoms}
+    selected = set(nodes)
+    bonds = [list(e) for e in model['template_bonds'] if set(e) <= selected]
+    # Only expand the formal carbonyl depiction for drawing. The source graph
+    # retains one unique edge per bonded pair; do not feed the expanded edges
+    # to scientific computations.
+    orders = [2 if {by_id[a]['name'], by_id[b]['name']} == {'C', 'O'} else 1
+              for a, b in bonds]
+    display_edges = [e for e, order in zip(bonds, orders) for _ in range(order)]
+    figure = graph_figure(nodes, display_edges, dims=2, positions=positions,
+                          node_labels={a['id']: 'Cα' if a['name'] == 'CA' else a['name']
+                                       for a in atoms},
+                          node_colors=[colors[a['element']] for a in atoms],
+                          title='Protein backbone — schematic (not a fold)')
+    marks = next(t for t in figure['data'] if t.get('ids'))
+    marks.update(textposition='middle center', textfont={'color': '#ffffff', 'size': 12},
+                 hovertext=[model['labels'][a['id']] for a in atoms],
+                 hovertemplate='%{hovertext}<extra></extra>')
+    marks['marker'].update(size=32, line={'width': 0})
+    figure['layout'].update(meta={'coordinate_status': 'schematic',
+                                  'residue_start': start, 'residue_count': count,
+                                  'template_bonds': bonds, 'formal_display_orders': orders},
+                            margin={'l': 20, 'r': 20, 't': 60, 'b': 20},
+                            annotations=[{'x': 3.3 * (i - start) + 1., 'y': -1.1,
+                                          'text': f"{by_id[f'A:{i}:CA']['residue']} {i}",
+                                          'showarrow': False}
+                                         for i in range(start, start + count)])
+    figure['layout']['xaxis']['range'] = [-.65, 3.3 * (count - 1) + 3.15]
+    figure['layout']['yaxis']['range'] = [-1.5, 1.85]
+    figure['config'] = {'responsive': True, 'displaylogo': False}
+    return figure
+
+
 def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
                          littlebit_max_error=None):
     from seqlib.ideal_protein import ideal_protein_backbone
@@ -143,6 +198,12 @@ def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
           '<p>Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
           'all-atom structure, or experimental result.</p>'
           f'<pre>{escape(table)}</pre>'+plotly_figure(figure,div_id='structure',height=650))
+    schematic = protein_schematic_figure(model)
+    body += ('<h2>Protein backbone schematic</h2>'
+             '<p>First up to three residues; schematic layout, not a projection of '
+             'atomic coordinates or a predicted fold. C=O is a formal depiction. '
+             'Side chains, H and terminal OXT are omitted.</p>'
+             + plotly_figure(schematic, div_id='protein-schematic', height=320))
     preview=None
     if preview_options is not None:
         manifest,packet,positions=coordinate_preview(model['nodes'],model['positions'],**preview_options)
