@@ -15,8 +15,105 @@ from seqlib.structure_tools import structure_graph, structure_backbone_paths
 from seqlib.structure_cache import load_structure_record
 
 
+def coordinate_preview(ids, positions, *, step, basis="identity", rank=None,
+                       max_error=None):
+    """Approximation is delegated; original world coordinates never mutate."""
+    from hashlib import sha256
+    import math
+    from pythdragoras import approximate_coordinates, restore_coordinate_frame
+    from talkcompress import pack_integer_rows, unpack_integer_rows
+
+    frame = approximate_coordinates([positions[i] for i in ids],
+                                    step=step, basis=basis, rank=rank)
+    if max_error is not None:
+        if type(max_error) not in (int,float) or not math.isfinite(max_error) or max_error < 0:
+            raise ValueError("max preview error must be finite and nonnegative")
+        if frame["error"]["max_distance"] > max_error:
+            raise ValueError("coordinate preview exceeds requested max error")
+    packet = pack_integer_rows(frame["coefficients"], columns=frame["rank"])
+    width, coefficients = unpack_integer_rows(packet)
+    if width != frame["rank"] or coefficients != frame["coefficients"]:
+        raise ValueError("integer frame packet failed exact roundtrip")
+    restored = restore_coordinate_frame(frame["origin"], frame["basis"],
+                                        coefficients, step=frame["step"])
+    if len(restored) != len(ids):
+        raise ValueError("coordinate frame row count mismatch")
+    manifest = {k:v for k,v in frame.items() if k != "coefficients"}
+    manifest.update({"unit":"angstrom", "point_ids":list(ids),
+                     "coordinate_status":"approximate-preview",
+                     "packet_sha256":sha256(packet).hexdigest(),
+                     "packet_bytes":len(packet), "max_allowed_error":max_error})
+    return manifest, packet, dict(zip(ids, restored))
+
+
+def _preview_section(manifest, figure):
+    from ascii_artist import render_table
+    from pysaiyanweboo import plotly_figure
+    errors = manifest["error"]
+    table = render_table([["Basis",manifest["basis_kind"]],
+                          ["Rank",manifest["rank"]],
+                          ["Grid step (Å)",manifest["step"]],
+                          ["Max error (Å)",f'{errors["max_distance"]:.6g}'],
+                          ["RMS error (Å)",f'{errors["rms_distance"]:.6g}'],
+                          ["Integer packet bytes",manifest["packet_bytes"]]],
+                         headers=("Preview parameter","Value"))
+    return ("<h2>Approximate preview — not authoritative coordinates</h2>"
+            "<p>Do not evaluate forces or infer contacts from this view.</p>"
+            f"<pre>{escape(table)}</pre>"
+            + plotly_figure(figure, div_id="coordinate-preview", height=580))
+
+
+def _dna_figure(model, positions, *, approximate=False):
+    from dragowing import graph_figure
+    ids = model["nodes"]
+    backbone = model["backbone_guides"]
+    pairs = model["base_pair_guides"]
+    colors = {"A":"#246bce", "B":"#a74abc"}
+    node_colors = [colors[i.split(":")[0]] for i in ids]
+    edge_colors = [colors[a.split(":")[0]] for a,b in backbone] + ["#939ca6"]*len(pairs)
+    labels = {i:f'{i} · {model["labels"][i]}' for i in ids}
+    figure = graph_figure(ids, backbone+pairs, dims=3, positions=positions,
+                          labels="none", node_labels=labels, node_colors=node_colors,
+                          edge_colors=edge_colors,
+                          title=("Approximate" if approximate else "Idealized")+" DNA residue guides")
+    for trace in figure["data"]:
+        if trace.get("mode") == "lines":
+            trace["line"]["width"] = 4 if trace["line"]["color"] != "#939ca6" else 2
+        if trace.get("ids"):
+            trace["marker"]["size"] = 5
+    figure["config"] = {"responsive":True,"displaylogo":False}
+    return figure
+
+
+def build_dna_report(sequence, *, preview_options=None):
+    from seqlib.ideal_dna import ideal_dna_helix
+    from ascii_artist import render_table
+    from pysaiyanweboo import plotly_figure, remote_scripts, render_document
+
+    model = ideal_dna_helix(sequence)
+    figure = _dna_figure(model, model["positions"])
+    table = render_table([(name, len(seq), seq[:24]+("…" if len(seq)>24 else ""))
+                          for name,seq in model["sequences_5to3"].items()],
+                         headers=("Strand","Residues","5′ → 3′ prefix"))
+    preview = None
+    body = ("<h1>Idealized DNA double helix</h1>"
+            "<p>Generated from sequence without PDB. Residue guide points and base-pair guides "
+            "are not atomic coordinates or chemical bonds. No vacuum calculation is implied.</p>"
+            f"<pre>{escape(table)}</pre>"
+            + plotly_figure(figure, div_id="structure", height=650))
+    if preview_options is not None:
+        manifest, packet, positions = coordinate_preview(model["nodes"], model["positions"],
+                                                         **preview_options)
+        preview_figure = _dna_figure(model, positions, approximate=True)
+        body += _preview_section(manifest, preview_figure)
+        preview = (manifest, packet, preview_figure)
+    page = render_document(title="Idealized DNA", trusted_html=body,
+                           remote_scripts=remote_scripts("plotly.js"))
+    return model, figure, table, page, preview
+
+
 def build_report(record, *, model=None, parameters=None, allow_partial=False,
-                 parsed_cache=None):
+                 parsed_cache=None, preview_options=None):
     from ascii_artist import render_table
     from dragowing import structure_figure
     from pysaiyanweboo import plotly_figure, remote_scripts, render_document
@@ -96,9 +193,25 @@ def build_report(record, *, model=None, parameters=None, allow_partial=False,
             + plotly_figure(figure, div_id='structure', height=650)
             + f'<p>Source: {escape(str(record["source"]))} · SHA-256: '
               f'{escape(graph["source_sha256"])}</p>')
+    preview = None
+    if preview_options is not None:
+        atoms = [a for a in graph['nodes'] if a['type'] == 'Atom']
+        ids = [a['id'] for a in atoms]
+        points = {a['id']:[a[k] for k in 'xyz'] for a in atoms}
+        manifest, packet, positions = coordinate_preview(ids, points, **preview_options)
+        # Do not attach original contact geometry to approximate points.
+        preview_graph = {**graph,
+                         'nodes':[dict(a, **dict(zip('xyz',positions[a['id']])))
+                                  if a['type']=='Atom' else a for a in graph['nodes']],
+                         'edges':[edge for edge in graph['edges'] if edge['relation']!='nearAtom'],
+                         'contact_count':0}
+        preview_figure = structure_figure(preview_graph, group_by='chain', backbone_paths=paths)
+        preview_figure['layout']['title'] = {'text':'Approximate coordinates — guides only'}
+        body += _preview_section(manifest, preview_figure)
+        preview = (manifest, packet, preview_figure)
     page = render_document(title=title, trusted_html=body,
                            remote_scripts=remote_scripts('plotly.js'))
-    return graph, paths, figure, table, page
+    return graph, paths, figure, table, page, preview
 
 
 def acquire_pdb(identifier, cache, *, offline=False, format='cif'):
@@ -114,38 +227,73 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument('receipt', nargs='?', type=Path)
     inputs.add_argument('--pdb')
+    inputs.add_argument('--dna', help='generate an ideal DNA residue guide from uppercase sequence')
     parser.add_argument('--cache', type=Path, default=Path('.cache/structures'))
     parser.add_argument('--format', choices=('cif', 'pdb'), default='cif')
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--parameters', type=Path, help='explicit vacuum-forcefield/1')
     parser.add_argument('--allow-partial', action='store_true', help='evaluate the explicitly parameterized observed subset only')
     parser.add_argument('--model')
+    parser.add_argument('--preview-step', type=float, help='explicit approximate grid in Å')
+    parser.add_argument('--preview-basis', choices=('identity','svd'), default='identity')
+    parser.add_argument('--preview-rank', type=int)
+    parser.add_argument('--preview-max-error', type=float, help='reject preview above this max distance in Å')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    parsed_cache = None
-    if args.pdb:
-        from cacherecycle import BinaryCache
-        parsed_cache = BinaryCache(args.cache / 'parsed', max_bytes=16*1024*1024)
-        record = acquire_pdb(args.pdb, BinaryCache(args.cache, max_bytes=8*1024*1024),
-                             offline=args.offline, format=args.format)
+    if args.preview_step is None and (args.preview_basis!='identity' or args.preview_rank is not None
+                                      or args.preview_max_error is not None):
+        parser.error('preview basis/rank/error require --preview-step')
+    preview_options = (dict(step=args.preview_step,basis=args.preview_basis,
+                            rank=args.preview_rank,max_error=args.preview_max_error)
+                       if args.preview_step is not None else None)
+    if args.dna is not None:
+        if args.parameters or args.allow_partial or args.model or args.offline:
+            parser.error('--dna generates a residue guide, not an observed or parameterized atomic model')
+        graph, figure, table, page, preview = build_dna_report(args.dna, preview_options=preview_options)
+        paths = graph['backbone_guides']
+        observations = evaluation = None
     else:
-        record = json.loads(args.receipt.read_text(encoding='utf-8'))
-    parameters = json.loads(args.parameters.read_text(encoding='utf-8')) if args.parameters else None
-    graph, paths, figure, table, page = build_report(record, model=args.model,
-                                                   parameters=parameters, allow_partial=args.allow_partial,
-                                                   parsed_cache=parsed_cache)
-    observations = graph.pop('observations')
-    evaluation = graph.pop('vacuum_evaluation', None)
+        parsed_cache = None
+        if args.pdb:
+            from cacherecycle import BinaryCache
+            parsed_cache = BinaryCache(args.cache / 'parsed', max_bytes=16*1024*1024)
+            record = acquire_pdb(args.pdb, BinaryCache(args.cache, max_bytes=8*1024*1024),
+                                 offline=args.offline, format=args.format)
+        else:
+            record = json.loads(args.receipt.read_text(encoding='utf-8'))
+        parameters = json.loads(args.parameters.read_text(encoding='utf-8')) if args.parameters else None
+        graph, paths, figure, table, page, preview = build_report(
+            record, model=args.model, parameters=parameters, allow_partial=args.allow_partial,
+            parsed_cache=parsed_cache, preview_options=preview_options)
+        observations = graph.pop('observations')
+        evaluation = graph.pop('vacuum_evaluation', None)
     args.out.mkdir(parents=True, exist_ok=True)
-    for name, value in (('graph.json', graph), ('backbone.json', paths), ('figure.json', figure), ('observations.json', observations)):
-        (args.out / name).write_text(json.dumps(value, ensure_ascii=False, allow_nan=False,
-                                              indent=2) + '\n', encoding='utf-8')
-    if evaluation is not None:
-        (args.out / 'vacuum.json').write_text(json.dumps(evaluation, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8')
+
+    def save(name, value):
+        target = args.out / name
+        if value is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.write_text(json.dumps(value,ensure_ascii=False,allow_nan=False,indent=2)+'\n',
+                              encoding='utf-8')
+
+    for name, value in (('graph.json',graph),('backbone.json',paths),('figure.json',figure),
+                        ('observations.json',observations),('vacuum.json',evaluation)):
+        save(name,value)
+    if preview is not None:
+        from cacherecycle import BinaryCache
+        manifest, packet, preview_figure = preview
+        cache = BinaryCache(args.cache/'preview')
+        cache[manifest['packet_sha256']] = packet
+        save('preview.json', manifest)
+        save('preview-figure.json', preview_figure)
+        (args.out/'preview.tni').write_bytes(packet)
     else:
-        (args.out / 'vacuum.json').unlink(missing_ok=True)
-    (args.out / 'chains.txt').write_text(table + '\n', encoding='utf-8')
-    (args.out / 'structure.html').write_text(page, encoding='utf-8')
+        save('preview.json',None)
+        save('preview-figure.json',None)
+        (args.out/'preview.tni').unlink(missing_ok=True)
+    (args.out/'chains.txt').write_text(table+'\n',encoding='utf-8')
+    (args.out/'structure.html').write_text(page,encoding='utf-8')
 
 
 if __name__ == '__main__':
