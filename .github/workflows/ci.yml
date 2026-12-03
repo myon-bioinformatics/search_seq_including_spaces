@@ -103,7 +103,7 @@ jobs:
     name: unittest (Python ${{ matrix.python-version }}, stdlib only)
     needs: vendor-lock
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -269,6 +269,22 @@ jobs:
         env:
           SSIS_STRUCTURE_PROVIDER_ROOT: ${{ matrix.python-version == '3.15' && format('{0}/.test-deps/structure', github.workspace) || '' }}
         run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/pytest-${{ matrix.python-version }}.xml
+      - name: Preserve native observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-events-py${{ matrix.python-version }}
+          path: reports/pytest-events.jsonl
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve raw JUnit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-py${{ matrix.python-version }}
+          path: reports/pytest-${{ matrix.python-version }}.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Stage pinned BrowserTestKit for explicit 3KMD evidence
         if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,22 +318,6 @@ jobs:
         with:
           name: 3kmd-benchmark
           path: reports/3kmd-benchmark
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Preserve native observations
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pytest-events-py${{ matrix.python-version }}
-          path: reports/pytest-events.jsonl
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Preserve raw JUnit
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: junit-py${{ matrix.python-version }}
-          path: reports/pytest-${{ matrix.python-version }}.xml
           if-no-files-found: warn
           retention-days: 14
 
