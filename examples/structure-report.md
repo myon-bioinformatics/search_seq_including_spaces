@@ -12,17 +12,16 @@ There is no new renderer or mandatory runtime dependency.
 ## Reproduce with explicit sibling checkouts
 
 From the SSIS checkout, use the following exact provider revisions for the
-candidate integration (candidate providers #130 and #110, not yet verified merged pins;
-replace them with the verified merged commits before production use):
+candidate integration (merged provider revisions below):
 
 | Repository | Revision |
 | --- | --- |
-| DRAgoWing | `1b3c0e5a097449836519fc8bbe94ea91581a9e96` |
-| ascii_artist | `ac8f169fee7da8a789ce57e08f998555c5eb23e1` |
+| DRAgoWing | `5dc3d1c6f3544f9c1c9a797e121a036185c7b026` (merged #130) |
+| ascii_artist | `8a949281b74a78c6f8f11d828cf1c2bbac787a94` |
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `830bb1566b6910edb7debbaf7baffbfd38fc7de9` (merged #47) |
 | TalkCompress | `348b4cc5214d2195e7589a94a8b5cf3f8641f354` (merged #258) |
-| PythDRagoras | `5f535f690c754cfe3698c66f3c3844abdc95c6fe` (candidate #110) |
+| PythDRagoras | `2875ea3d57a704a72b29e4cd0663848c9608fcbe` (merged #111, includes #110) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
@@ -79,3 +78,44 @@ the SHA-256 binds the packet. The same bytes are also stored in CCCC under
 the content digest. The maximum allowed error is optional, but when given
 excess error fails explicitly. Low-rank loss is included in the measured
 error. No automatic selection or physical accuracy guarantee.
+
+
+## Sequence-derived protein backbone, including p53
+
+`examples/p53-canonical.fasta` is the 393-residue reviewed UniProt P04637-1
+canonical sequence (sequence version 4, source https://www.uniprot.org/uniprot/P04637).
+Sequence MD5 C133DFCE69F606F20865E9008199F852, SHA-256
+e3ca60f18e3b6e98986ad6749215ee3b7a3abc09c191675213d1f243c035c9a3.
+It is an input sequence, not deposited coordinates. With the same sibling
+PYTHONPATH above:
+
+```sh
+python -S ssis.py protein-backbone --fasta examples/p53-canonical.fasta
+python -S examples/structure_report.py --protein-fasta examples/p53-canonical.fasta --preview-step 0.01 --preview-max-error 0.01 --out build/p53
+python -S examples/structure_report.py --protein AGP --littlebit-rank 1 --out build/peptide
+```
+
+The uniform N/CA/C/O template uses PythDRagoras #111 local frames, explicit
+internal angles and SSIS canonical residue identities. Default extended
+dihedrals are -120/140/180 degrees; explicit scalar or per-residue values
+can be passed to the API. Rounded bond parameters follow the scale of
+Tien et al., PeerJ 2013, doi:10.7717/peerj.80, not residue-specific force-field
+parameters. A 393-residue sequence yields 1572 backbone heavy-atom points.
+It is not a folded p53, not all-atom, and cannot be passed to the current
+256-atom vacuum calculation as if physically complete. Side chains, H,
+terminal OXT and steric relaxation remain unimplemented. LittleBit is
+an explicitly lossy optional candidate with measured error, not a
+compression-size or scientific-accuracy claim.
+
+`propose_missing_backbone_oxygen(graph, observations, requests)` is a
+separate explicit-request helper. With valid adjacent backbone anchors
+it generates a candidate O position without overwriting the original.
+Unknown/zero occupancy, alternate conformers, gaps, absent or degenerate
+anchors remain unresolved. It does not infer missingness from numbering.
+
+The existing CI native pytest lane on Python 3.15 stages the six exact merged
+provider SHAs above using sparse checkouts and executes the same example
+suite under `python -S`. The wrapper verifies checkout HEADs and actual
+module paths, then covers both the earlier DNA/PDB examples and the
+new protein backbone and candidate regression. No standalone workflow,
+manual trigger, live RCSB request or browser screenshot is introduced.

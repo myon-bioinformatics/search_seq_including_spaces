@@ -552,3 +552,14 @@ diametrically opposed points omit grooves and residue-specific conformations.
 The graph identifies both guide-edge kinds without claiming chemical bonds,
 and the output is never passed to the all-atom vacuum evaluator.
 DRAgoWing can use the existing graph_figure positions and edges.
+
+## Initial protein backbone from sequence
+
+`protein-backbone SEQUENCE` or `protein-backbone --fasta FILE` creates
+an idealized N/CA/C/O initial geometry. Requires the explicitly pinned
+PythDRagoras `pythlib.coordinate_frames` provider; no new installed
+runtime dependency for other commands. SSIS supplies residue identity and
+uniform template parameters; PythDRagoras supplies local-frame placement.
+See [the example and limitations](../examples/structure-report.md).
+The missing-carbonyl helper returns separately labeled candidate positions,
+never experimental replacements.

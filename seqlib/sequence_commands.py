@@ -423,6 +423,14 @@ def add_commands(groups):
     helix.add_argument('--rise-angstrom', type=float, default=3.4)
     helix.add_argument('--bases-per-turn', type=float, default=10.5)
     helix.set_defaults(handler=run_dna_helix)
+    peptide = groups.add_parser('protein-backbone', help='ideal protein N/CA/C/O backbone from sequence')
+    protein_inputs = peptide.add_mutually_exclusive_group(required=True)
+    protein_inputs.add_argument('sequence', nargs='?')
+    protein_inputs.add_argument('--fasta', help='exactly one protein FASTA record')
+    peptide.add_argument('--phi', type=float, default=-120.)
+    peptide.add_argument('--psi', type=float, default=140.)
+    peptide.add_argument('--omega', type=float, default=180.)
+    peptide.set_defaults(handler=run_protein_backbone)
     structure = groups.add_parser('structure', help='bounded PDB/mmCIF coordinate geometry')
     structure.add_argument('file')
     structure.add_argument('--input-format', choices=('cif', 'pdb'), default='cif')
@@ -595,6 +603,13 @@ def run_dna_helix(args):
     return dump(ideal_dna_helix(args.sequence, radius_angstrom=args.radius_angstrom,
                                rise_angstrom=args.rise_angstrom,
                                bases_per_turn=args.bases_per_turn)), 0
+
+
+def run_protein_backbone(args):
+    from seqlib.ideal_protein import ideal_protein_backbone, read_protein_fasta
+    sequence = args.sequence if args.sequence is not None else read_protein_fasta(args.fasta)
+    return dump(ideal_protein_backbone(sequence,phi_deg=args.phi,psi_deg=args.psi,
+                                     omega_deg=args.omega)), 0
 
 
 def run_structure(args):

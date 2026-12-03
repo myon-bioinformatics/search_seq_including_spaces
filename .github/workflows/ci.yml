@@ -194,7 +194,80 @@ jobs:
       - name: Sync locked development environment
         shell: bash
         run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
+      - name: Stage pinned PythDRagoras structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/PythDRagoras
+          ref: 2875ea3d57a704a72b29e4cd0663848c9608fcbe
+          path: .test-deps/structure/PythDRagoras
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pythdragoras.py
+            pythlib/__init__.py
+            pythlib/coordinate_frames.py
+      - name: Stage pinned DRAgoWing structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/DRAgoWing
+          ref: 5dc3d1c6f3544f9c1c9a797e121a036185c7b026
+          path: .test-deps/structure/DRAgoWing
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            dragowing.py
+      - name: Stage pinned ascii_artist structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/ascii_artist
+          ref: 8a949281b74a78c6f8f11d828cf1c2bbac787a94
+          path: .test-deps/structure/ascii_artist
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            ascii_artist.py
+      - name: Stage pinned PySaiyanWeBoo structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/PySaiyanWeBoo
+          ref: 73afd827d88a08e9d1fa4913c9de37dfc136be32
+          path: .test-deps/structure/PySaiyanWeBoo
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pysaiyanweboo.py
+      - name: Stage pinned TalkCompress structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/TalkCompress
+          ref: 348b4cc5214d2195e7589a94a8b5cf3f8641f354
+          path: .test-deps/structure/TalkCompress
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            talkcompress.py
+            RulePeerCodec/__init__.py
+            RulePeerCodec/snapshot_delta.py
+            RulePeerCodec/numeric_rows.py
+      - name: Stage pinned CaChereCyCle structure provider
+        if: ${{ matrix.python-version == '3.15' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/CaChereCyCle
+          ref: 830bb1566b6910edb7debbaf7baffbfd38fc7de9
+          path: .test-deps/structure/CaChereCyCle
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            cacherecycle.py
       - name: Record native pytest outcomes and JUnit
+        env:
+          SSIS_STRUCTURE_PROVIDER_ROOT: ${{ matrix.python-version == '3.15' && format('{0}/.test-deps/structure', github.workspace) || '' }}
         run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/pytest-${{ matrix.python-version }}.xml
       - name: Preserve native observations
         if: always()

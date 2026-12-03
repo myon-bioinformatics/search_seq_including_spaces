@@ -112,6 +112,64 @@ def build_dna_report(sequence, *, preview_options=None):
     return model, figure, table, page, preview
 
 
+def _protein_figure(model, positions, *, approximate=False):
+    from dragowing import graph_figure
+    colors={'N':'#246bce','C':'#7b8794','O':'#d54747'}
+    figure=graph_figure(model['nodes'],model['template_bonds'],dims=3,positions=positions,
+                        labels='none',node_labels=model['labels'],
+                        node_colors=[colors[a['element']] for a in model['atoms']],
+                        title=('Approximate' if approximate else 'Idealized')+' protein backbone')
+    for trace in figure['data']:
+        if trace.get('ids'):
+            trace['marker']['size']=4
+        elif trace.get('mode')=='lines':
+            trace['line']['width']=3
+    figure['config']={'responsive':True,'displaylogo':False}
+    return figure
+
+
+def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
+                         littlebit_max_error=None):
+    from seqlib.ideal_protein import ideal_protein_backbone
+    from ascii_artist import render_table
+    from pysaiyanweboo import plotly_figure, remote_scripts, render_document
+    model=ideal_protein_backbone(sequence)
+    figure=_protein_figure(model,model['positions'])
+    table=render_table([['Residues',len(sequence)],['Modeled backbone atoms',len(model['nodes'])],
+                        ['Template bonds',len(model['template_bonds'])],
+                        ['Side chains / H / OXT','Not generated']],
+                       headers=('Protein template','Value'))
+    body=('<h1>Idealized protein backbone</h1>'
+          '<p>Sequence-derived N/CA/C/O starting geometry, not a predicted fold, '
+          'all-atom structure, or experimental result.</p>'
+          f'<pre>{escape(table)}</pre>'+plotly_figure(figure,div_id='structure',height=650))
+    preview=None
+    if preview_options is not None:
+        manifest,packet,positions=coordinate_preview(model['nodes'],model['positions'],**preview_options)
+        preview_figure=_protein_figure(model,positions,approximate=True)
+        body+=_preview_section(manifest,preview_figure)
+        preview=(manifest,packet,preview_figure)
+    if littlebit_rank is not None:
+        from pythlib.coordinate_frames import littlebit_coordinate_preview
+        candidate=littlebit_coordinate_preview([model['positions'][i] for i in model['nodes']],
+                                               rank=littlebit_rank,max_error=littlebit_max_error)
+        candidate['point_ids']=model['nodes'][:]
+        candidate['unit']='angstrom'
+        positions=dict(zip(model['nodes'],candidate['positions']))
+        errors=candidate['error']
+        summary=render_table([['Rank',littlebit_rank],['Max error (Å)',errors['max_distance']],
+                              ['RMS error (Å)',errors['rms_distance']]],
+                             headers=('LittleBit candidate','Value'))
+        body+=('<h2>LittleBit candidate — lossy</h2><p>No force or fold inference.</p>'
+               f'<pre>{escape(summary)}</pre>'
+               +plotly_figure(_protein_figure(model,positions,approximate=True),
+                             div_id='littlebit-preview',height=580))
+        model['littlebit_preview']=candidate
+    page=render_document(title='Idealized protein',trusted_html=body,
+                         remote_scripts=remote_scripts('plotly.js'))
+    return model,figure,table,page,preview
+
+
 def build_report(record, *, model=None, parameters=None, allow_partial=False,
                  parsed_cache=None, preview_options=None):
     from ascii_artist import render_table
@@ -228,6 +286,8 @@ def main():
     inputs.add_argument('receipt', nargs='?', type=Path)
     inputs.add_argument('--pdb')
     inputs.add_argument('--dna', help='generate an ideal DNA residue guide from uppercase sequence')
+    inputs.add_argument('--protein', help='generate ideal peptide backbone from sequence')
+    inputs.add_argument('--protein-fasta', type=Path, help='generate ideal backbone from one FASTA record')
     parser.add_argument('--cache', type=Path, default=Path('.cache/structures'))
     parser.add_argument('--format', choices=('cif', 'pdb'), default='cif')
     parser.add_argument('--offline', action='store_true')
@@ -238,6 +298,8 @@ def main():
     parser.add_argument('--preview-basis', choices=('identity','svd'), default='identity')
     parser.add_argument('--preview-rank', type=int)
     parser.add_argument('--preview-max-error', type=float, help='reject preview above this max distance in Å')
+    parser.add_argument('--littlebit-rank', type=int, help='explicit lossy candidate for protein template')
+    parser.add_argument('--littlebit-max-error', type=float)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     if args.preview_step is None and (args.preview_basis!='identity' or args.preview_rank is not None
@@ -246,7 +308,24 @@ def main():
     preview_options = (dict(step=args.preview_step,basis=args.preview_basis,
                             rank=args.preview_rank,max_error=args.preview_max_error)
                        if args.preview_step is not None else None)
-    if args.dna is not None:
+    protein_requested=args.protein is not None or args.protein_fasta is not None
+    if args.littlebit_rank is not None and not protein_requested:
+        parser.error('--littlebit-rank currently requires --protein or --protein-fasta')
+    if args.littlebit_max_error is not None and args.littlebit_rank is None:
+        parser.error('--littlebit-max-error requires --littlebit-rank')
+    littlebit=None
+    if protein_requested:
+        if args.parameters or args.allow_partial or args.model or args.offline:
+            parser.error('ideal protein backbone is not a parameterized atomic model')
+        from seqlib.ideal_protein import read_protein_fasta
+        sequence=args.protein if args.protein is not None else read_protein_fasta(args.protein_fasta)
+        graph,figure,table,page,preview=build_protein_report(
+            sequence,preview_options=preview_options,littlebit_rank=args.littlebit_rank,
+            littlebit_max_error=args.littlebit_max_error)
+        littlebit=graph.pop('littlebit_preview',None)
+        paths=graph['backbone_guides']
+        observations=evaluation=None
+    elif args.dna is not None:
         if args.parameters or args.allow_partial or args.model or args.offline:
             parser.error('--dna generates a residue guide, not an observed or parameterized atomic model')
         graph, figure, table, page, preview = build_dna_report(args.dna, preview_options=preview_options)
@@ -280,6 +359,7 @@ def main():
     for name, value in (('graph.json',graph),('backbone.json',paths),('figure.json',figure),
                         ('observations.json',observations),('vacuum.json',evaluation)):
         save(name,value)
+    save('littlebit.json',littlebit)
     if preview is not None:
         from cacherecycle import BinaryCache
         manifest, packet, preview_figure = preview
