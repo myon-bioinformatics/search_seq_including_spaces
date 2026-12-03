@@ -106,6 +106,16 @@ geometry; bounded HTTP/MCP adapters and an optional Jev routing boundary.
 External services, scientific model quality and Docker deployment need their
 own operational validation. FASTA↔TSV conversion remains out of scope.
 
+## Scientific waveform sampling
+
+`seqlib.wave.sample_wave(components, sample_rate_hz=..., samples=..., offset=0)` generates a bounded numerical sinusoidal superposition. Each component declares `frequency_hz`, `amplitude`, and optional `phase_rad`. Samples start at time zero and use `t = n / sample_rate_hz`; frequencies must be nonnegative and strictly below Nyquist. No plotting, audio playback, animation, or physical propagation model is implied.
+
+```sh
+python -S ssis.py wave --sample-rate 100 --samples 100 --component 3 0.5 0 --component 7 1.5 0.2 --offset 0.3
+```
+
+The JSON `ssis-wave/1` contains explicit time coordinates, amplitudes, input components and sampling parameters. Limits: 32 components, 100,000 samples and 1,000,000 component evaluations. Floating-point results are deterministic for the same runtime; use tolerance-based numerical comparisons across runtimes.
+
 ## Protein sequence tools (in development)
 Standard library only. CI-tested on Python 3.10–3.14. Values are sequence-derived hints, not structure.
 
