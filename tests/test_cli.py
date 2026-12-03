@@ -501,3 +501,71 @@ class FetchCliTests(unittest.TestCase):
         code, out, err, transport = self.invoke(args + ['--max-bytes', '2'], b'abc')
         self.assertEqual((code, out), (2, b''))
         self.assertIn('oversized', err)
+
+
+class TestWave(unittest.TestCase):
+    def test_analytic_quarter_cycles_and_superposition(self):
+        import math
+        from seqlib.wave import sample_wave
+
+        components = [{"frequency_hz": 1, "amplitude": 2},
+                      {"frequency_hz": 0, "amplitude": 3, "phase_rad": math.pi / 2}]
+        report = sample_wave(components, sample_rate_hz=4, samples=5, offset=-1)
+        self.assertEqual(report["schema"], "ssis-wave/1")
+        self.assertEqual(report["times_s"], [0, 0.25, 0.5, 0.75, 1])
+        for value, expected in zip(report["values"], [2, 4, 2, 0, 2]):
+            self.assertAlmostEqual(value, expected, places=12)
+        self.assertEqual(report, sample_wave(components, sample_rate_hz=4, samples=5, offset=-1))
+        self.assertNotIn("phase_rad", components[0])
+
+    def test_phase_frequency_and_offset(self):
+        import math
+        from seqlib.wave import sample_wave
+
+        terms = [{"frequency_hz": 3, "amplitude": -0.5, "phase_rad": 0.1},
+                 {"frequency_hz": 7, "amplitude": 1.5, "phase_rad": -0.2}]
+        report = sample_wave(terms, sample_rate_hz=100, samples=100, offset=0.3)
+        self.assertEqual(len(report["values"]), 100)
+        for t, actual in zip(report["times_s"], report["values"]):
+            expected = 0.3 + sum(c["amplitude"] * math.sin(math.tau * c["frequency_hz"] * t
+                                   + c["phase_rad"]) for c in terms)
+            self.assertAlmostEqual(actual, expected, places=12)
+
+    def test_invalid_and_bounded_input(self):
+        from seqlib.wave import sample_wave
+        good = {"frequency_hz": 1, "amplitude": 2}
+        cases = [
+            ([], 4, 4, 0), ([good], 0, 4, 0), ([good], True, 4, 0),
+            ([good], 4, True, 0), ([good], 4, 0, 0), ([good], 4, 100001, 0),
+            ([good] * 33, 4, 4, 0), ([good] * 32, 4, 100000, 0),
+            ([{"frequency_hz": 2, "amplitude": 1}], 4, 4, 0),
+            ([{"frequency_hz": -1, "amplitude": 1}], 4, 4, 0),
+            ([{"frequency_hz": float("nan"), "amplitude": 1}], 4, 4, 0),
+            ([{"frequency_hz": 1, "amplitude": True}], 4, 4, 0),
+            ([{"frequency_hz": 1, "amplitude": 1, "other": 0}], 4, 4, 0),
+            ([{"frequency_hz": 1, "amplitude": 1, "phase_rad": float("inf")}], 4, 4, 0),
+            ([{"frequency_hz": 0, "amplitude": 1e308}] * 2, 4, 4, 0),
+            ([good], 4, 4, float("inf")),
+        ]
+        for terms, rate, samples, offset in cases:
+            with self.subTest(terms=terms, rate=rate, samples=samples, offset=offset):
+                with self.assertRaises(ValueError):
+                    sample_wave(terms, sample_rate_hz=rate, samples=samples, offset=offset)
+
+    def test_cli_matches_api_and_rejects_nyquist(self):
+        from seqlib.wave import sample_wave
+
+        args = ("wave", "--sample-rate", "8", "--samples", "8",
+                "--component", "1", "2", "0", "--component", "2", "3", "0.5",
+                "--offset", "1")
+        code, out, err = run(*args)
+        self.assertEqual((code, err), (0, ""))
+        expected = sample_wave([{"frequency_hz": 1, "amplitude": 2},
+                                {"frequency_hz": 2, "amplitude": 3, "phase_rad": 0.5}],
+                               sample_rate_hz=8, samples=8, offset=1)
+        self.assertEqual(json.loads(out), expected)
+        self.assertEqual(run(*args), (code, out, err))
+        code, out, err = run("wave", "--sample-rate", "8", "--samples", "8",
+                             "--component", "4", "1", "0")
+        self.assertEqual((code, out), (2, b""))
+        self.assertIn("Nyquist", err)
