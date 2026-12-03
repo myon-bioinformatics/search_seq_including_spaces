@@ -201,6 +201,13 @@ class StructureReportTest(unittest.TestCase):
         self.assertIn(['A:1:C', 'A:2:N'], bonds)
         self.assertIn(['A:2:C', 'A:3:N'], bonds)
         self.assertEqual(meta['formal_display_orders'].count(2), 3)
+        self.assertEqual(meta['template_bond_details'], [
+            d for d in model['template_bond_details'] if set(d['atoms']) <= set(marks['ids'])])
+        self.assertEqual([d['atoms'] for d in model['template_bond_details']], model['template_bonds'])
+        from pythlib.coordinate_frames import restore_coordinate_frame
+        frame = meta['display_frame']
+        self.assertEqual(frame['basis'], [[1., 0.], [0., 1.]])
+        self.assertEqual(restore_coordinate_frame(**frame), [list(p) for p in zip(marks['x'], marks['y'])])
         display = [e for t in spec['data'] if t.get('mode') == 'lines'
                    for e in t['meta']['edges']]
         self.assertEqual(len(display), 14)
