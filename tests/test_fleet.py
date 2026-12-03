@@ -77,8 +77,17 @@ class FleetTests(unittest.TestCase):
 
 
 class PortabilityFailureHandoffTests(unittest.TestCase):
+    def test_obsolete_runtime_workflow_is_removed(self):
+        self.assertFalse((ROOT / '.github/workflows/runtime-compatibility.yml').exists())
+        runtime = fleet.workflow_job(ROOT, 'runtime', 'ci.yml')
+        self.assertIn("if: github.event_name != 'pull_request'", runtime)
+        self.assertIn('python: "3.10"', runtime)
+        self.assertIn('python: "3.15"', runtime)
+        self.assertIn('os: windows-latest', runtime)
+        self.assertIn('os: macos-latest', runtime)
+
     def test_portability_collector_keeps_real_report_scope(self):
-        job = fleet.workflow_job(ROOT, "portability-identity", "runtime-compatibility.yml")
+        job = fleet.workflow_job(ROOT, "portability-identity", "ci.yml")
         self.assertIn("needs: [runtime, portability]", job)
         self.assertIn("if: ${{ !cancelled() && github.event_name != 'pull_request' }}", job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)

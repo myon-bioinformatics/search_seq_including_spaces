@@ -6,6 +6,8 @@ name: CI
 # See docs/pytest-observations.md for their distinct contracts.
 
 on:
+  schedule:
+    - cron: "47 21 * * *"  # Existing follow-main schedule
   pull_request:
     paths:
       - "**.py"
@@ -38,7 +40,7 @@ defaults:
 
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actionlint:
@@ -206,3 +208,96 @@ jobs:
       expected-reports: ${{ github.event_name == 'pull_request' && '["junit-py3.15/pytest-3.15.xml"]' || '["junit-py3.11/pytest-3.11.xml","junit-py3.12/pytest-3.12.xml","junit-py3.13/pytest-3.13.xml","junit-py3.14/pytest-3.14.xml","junit-py3.15/pytest-3.15.xml"]' }}
       artifact-pattern: "junit-py*"
       output-artifact: "failure-identity"
+
+  runtime:
+    # Linux 3.11+ is covered by the main test job. Retain declared 3.10 and cross-OS runtime checks.
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: windows-latest, python: "3.10"}
+          - {os: windows-latest, python: "3.15"}
+          - {os: macos-latest, python: "3.10"}
+          - {os: macos-latest, python: "3.15"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "latest"
+          python-version: "${{ matrix.python }}"
+          activate-environment: true
+          enable-cache: true
+          # Pull requests restore the cache and never write it; only main saves it.
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          prune-cache: true
+      - name: Exercise runtime behavior without site-packages
+        run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
+
+  portability:
+    if: github.event_name != 'pull_request'
+    name: Locked development (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "latest"
+          python-version: "3.11"
+          activate-environment: true
+          enable-cache: true
+          # Pull requests restore the cache and never write it; only main saves it.
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          prune-cache: true
+      - name: Sync locked development environment
+        run: uv sync --locked --python "$(python -c 'import sys; print(sys.executable)')"
+      - name: Run portability tests with raw JUnit
+        env:
+          PYTHONPATH: build/shared
+        run: uv run --locked pytest -q --junitxml=reports/portability-${{ matrix.os }}.xml
+      - name: Preserve raw JUnit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-portability-${{ matrix.os }}
+          path: reports/portability-${{ matrix.os }}.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  portability-identity:
+    needs: [runtime, portability]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-junit-identity.yml@main
+    with:
+      producer-failed: ${{ contains(needs.*.result, 'failure') }}
+      commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      expected-reports: '["junit-portability-windows-latest/portability-windows-latest.xml","junit-portability-macos-latest/portability-macos-latest.xml"]'
+      artifact-pattern: "junit-portability-*"
+      output-artifact: "portability-identity"
+
+  # Existing scheduled follow-main; no manual trigger.
+  follow-main:
+    if: github.event_name == 'schedule'
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-follow-main.yml@main
+    permissions:
+      contents: write
+    with:
+      node-version: "26"
+      check: |
+        uv run --locked pytest tests -q
