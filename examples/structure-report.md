@@ -198,3 +198,35 @@ benchmark regression automatically; it uses SSIS Client with a deterministic
 transport and the real codec/cache/render APIs, not a live RCSB request.
 3KMD live retrieval, numerical results and browser rendering have not yet
 been measured in the editing environment; do not substitute synthetic results.
+
+### Explicit CI browser evidence
+
+The existing Python 3.15 native CI job can run the real 3KMD benchmark and
+browser observation when the PR body contains the literal marker
+`[3kmd-benchmark]` **at automatic PR workflow start**. Ordinary PRs, pushes
+and schedules do not incur live RCSB/CDN requests or browser provisioning.
+The opt-in diagnostic fails if live acquisition or actual rendering fails;
+a synthetic test or missing capture is not a successful real-data sample.
+No new workflow or SSIS dependency is introduced.
+
+BrowserTestKit is checked out at `2b94a3baaebc56bbae2ebdf7da0d0d1fe24367d1` and its
+existing locked optional browser group and `find_browser` /
+`write_capture_evidence_cli` APIs are reused. The runner's available Chromium
+is selected by BTK; no independent browser installer is added. The application
+adapter `examples/structure_browser.py` instruments the actual PSWB
+`Plotly.newPlot` call before initialization, compares actual trace IDs,
+coordinates and guide metadata to the two figure JSON files, activates the
+existing all-atoms view, and captures both panels. The recorded per-panel
+promise-settlement durations and two-animation-frame observations are not
+GPU completion or screenshot encoding times. Initial original render has
+guides visible; the subsequent all-atoms capture is not timed as initial render.
+Chromium software WebGL flags, version, Plotly CDN bytes/digest/version,
+input hashes and current CI checkout/run identity are recorded. Plotly CDN
+remains the existing unpinned PSWB URL; compare only matching bundle digests.
+
+The existing artifact uploader preserves `reports/3kmd-benchmark`, including
+`benchmark.json`, original and preview JSON/HTML, source and parsed CCZ1 files,
+`browser/browser.json`, and BTK PNGs and `browser/evidence.json`.
+The numeric benchmark receipt is not overwritten by browser evidence.
+The latter can report partial/failure stages even when no success PNG exists.
+

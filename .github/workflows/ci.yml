@@ -269,6 +269,41 @@ jobs:
         env:
           SSIS_STRUCTURE_PROVIDER_ROOT: ${{ matrix.python-version == '3.15' && format('{0}/.test-deps/structure', github.workspace) || '' }}
         run: uv run --locked pytest tests -p vendor.xprobe_pytest --xprobe-jsonl=reports/pytest-events.jsonl --xprobe-repository="${{ github.repository }}" --junitxml=reports/pytest-${{ matrix.python-version }}.xml
+      - name: Stage pinned BrowserTestKit for explicit 3KMD evidence
+        if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/BrowserTestKit
+          ref: 2b94a3baaebc56bbae2ebdf7da0d0d1fe24367d1
+          path: .test-deps/BrowserTestKit
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            pyproject.toml
+            uv.lock
+            tools/btk.py
+      - name: Measure real 3KMD and preserve exact source
+        if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
+        timeout-minutes: 3
+        run: |
+          export PYTHONPATH="$PWD:$PWD/.test-deps/structure/DRAgoWing:$PWD/.test-deps/structure/ascii_artist:$PWD/.test-deps/structure/PySaiyanWeBoo:$PWD/.test-deps/structure/CaChereCyCle:$PWD/.test-deps/structure/TalkCompress:$PWD/.test-deps/structure/PythDRagoras"
+          python -S examples/structure_benchmark.py --pdb 3KMD --out reports/3kmd-benchmark
+      - name: Observe actual 3D panels with BrowserTestKit
+        if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
+        timeout-minutes: 4
+        run: |
+          btk="$PWD/.test-deps/BrowserTestKit"
+          test "$(git -C "$btk" rev-parse HEAD)" = "2b94a3baaebc56bbae2ebdf7da0d0d1fe24367d1"
+          export PYTHONPATH="$PWD:$PWD/.test-deps/structure/PySaiyanWeBoo:$btk/tools"
+          uv run --project "$btk" --locked --no-dev --group browser --no-install-project --python "$(python -c 'import sys; print(sys.executable)')" python examples/structure_browser.py reports/3kmd-benchmark
+      - name: Preserve explicit 3KMD measurement evidence
+        if: ${{ !cancelled() && matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 3kmd-benchmark
+          path: reports/3kmd-benchmark
+          if-no-files-found: warn
+          retention-days: 14
       - name: Preserve native observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

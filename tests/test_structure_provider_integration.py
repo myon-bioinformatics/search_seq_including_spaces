@@ -37,7 +37,7 @@ class StructureProviderIntegrationTests(unittest.TestCase):
             'assert all(pathlib.Path(importlib.import_module(m).__file__).resolve()'
             '.is_relative_to(root/r) for m,r in providers); '
             'suite=unittest.defaultTestLoader.discover("examples",pattern="test_structure_report.py"); '
-            'assert suite.countTestCases() >= 12; '
+            'assert suite.countTestCases() >= 13; '
             'sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())'
         )
         run=subprocess.run([sys.executable,'-S','-c',script,str(root)],cwd=ROOT,env=env,

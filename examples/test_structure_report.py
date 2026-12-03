@@ -400,3 +400,17 @@ class StructureBenchmarkTest(unittest.TestCase):
                 benchmark('0SYN',Path(root)/'rejected',format='pdb',max_error=0.)
             self.assertFalse((Path(root)/'rejected'/'benchmark.json').exists())
 
+class StructureBrowserContractTest(unittest.TestCase):
+    def test_trace_identity_and_coordinates_are_checked(self):
+        from copy import deepcopy
+        from structure_browser import validate_traces
+        trace = dict(type='scatter3d', mode='markers', ids=['a0'],
+                     x=[.12], y=[0.], z=[1.])
+        validate_traces([trace], [deepcopy(trace)])
+        for key, bad in [('ids',['a1']), ('x',[.13]), ('type','scatter')]:
+            observed = dict(trace, **{key:bad})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError,key):
+                validate_traces([trace], [observed])
+        with self.assertRaisesRegex(ValueError,'count'):
+            validate_traces([trace], [])
+
