@@ -45,10 +45,10 @@ PYTHONPATH="$PWD:$PWD/../DRAgoWing:$PWD/../ascii_artist:$PWD/../PySaiyanWeBoo" \
   python -S -m unittest discover -s examples -p test_structure_report.py -v
 ```
 
-The small synthetic PDB exercises the actual four APIs. It is not a 3KMD
+The small synthetic PDB exercises the actual provider APIs, and the explicit two-site vacuum reference and missingness gate. It is not a 3KMD
 substitute and does not check WebGL rendering or the live PDB download.
 
 
 ## One-command cache and optional vacuum
 
-With the pinned CCCC candidate, `--pdb 3KMD` obtains mmCIF through SSIS Client and keeps the exact response bytes in `.cache/structures/*.ccz` (no intermediate text file). `--offline` prohibits network on a cache miss. Legacy PDB via `--format pdb` retains raw REMARK/SEQRES records; mmCIF unobserved/zero-occupancy category rows are retained in observations.json. An absent declaration never proves complete coordinates. Zero occupancy is excluded from guide selection; the all-atoms view includes the deposited coordinates with a warning. Missing coordinates are not reconstructed. `--parameters forcefield.json` evaluates the existing SSIS vacuum kernel with explicit aligned sites only (256 atom limit); declared missingness requires review and explicit `--allow-partial`, zero or unknown occupancy requires resolution. No inferred forcefield or full p53 vacuum claim. Output JSON/HTML are report artifacts, not source caches. The compact binary cache stores source text losslessly, not yet a parsed coordinate-array cache.
+With the pinned CCCC candidate, `--pdb 3KMD` obtains mmCIF through SSIS Client and keeps the exact response bytes in `.cache/structures/*.ccz` (no intermediate text file). `--offline` prohibits network on a cache miss. Legacy PDB via `--format pdb` retains raw REMARK/SEQRES records; mmCIF unobserved/zero-occupancy category rows are retained in observations.json. An absent declaration never proves complete coordinates. Zero or unknown occupancy is excluded from guide selection; the all-atoms view includes the deposited coordinates with a warning. Missing coordinates are not reconstructed. `--parameters forcefield.json` evaluates the existing SSIS vacuum kernel with explicit aligned sites only (256 atom limit); declared missingness requires review and explicit `--allow-partial`, zero or unknown occupancy requires resolution. No inferred forcefield or full p53 vacuum claim. Output JSON/HTML are report artifacts, not source caches. The compact binary cache stores source text losslessly, not yet a parsed coordinate-array cache.

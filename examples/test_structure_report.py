@@ -46,3 +46,34 @@ class StructureReportTest(unittest.TestCase):
             self.assertEqual(result['text'], 'data_fixture\n')
             with self.assertRaises(ValueError):
                 acquire_pdb('1CRN', cache, offline=True)
+
+
+    def test_explicit_vacuum_and_missingness_gate(self):
+        lines = [pdb_line(1, 'CA', 'ALA', 'A', 1, 0., 0.),
+                 pdb_line(2, 'CA', 'GLY', 'A', 2, 3.8, 0.)]
+        def receipt(text):
+            return dict(schema='structure-download/1', id='synthetic',
+                        format='pdb', text=text, source='fixture',
+                        sha256=hashlib.sha256(text.encode()).hexdigest())
+        parameters = dict(schema='vacuum-forcefield/1', sites=[
+            dict(atom_id='1', charge_e=0.1, sigma_nm=0.3, epsilon_kj_mol=0.),
+            dict(atom_id='2', charge_e=-0.1, sigma_nm=0.3, epsilon_kj_mol=0.),
+        ])
+        record = receipt('\n'.join(lines) + '\n')
+        graph, *_ = build_report(record, parameters=parameters)
+        evaluation = graph['vacuum_evaluation']
+        self.assertAlmostEqual(evaluation['energy_kj_mol']['total'],
+                               -138.935458 * 0.01 / 0.38)
+        self.assertIn('observed atoms only', evaluation['observation_scope'])
+        partial = receipt('REMARK 465     GLY A   3\n' + record['text'])
+        with self.assertRaisesRegex(ValueError, 'missingness'):
+            build_report(partial, parameters=parameters)
+        graph, *_ = build_report(partial, parameters=parameters, allow_partial=True)
+        self.assertIn('vacuum_evaluation', graph)
+        zero_line = lines[0][:54] + '  0.00' + lines[0][60:]
+        zero = receipt(zero_line + '\n' + lines[1] + '\n')
+        graph, paths, *_ = build_report(zero)
+        self.assertEqual([p['atom_ids'] for p in paths], [['a1']])
+        self.assertEqual(graph['observations']['zero_occupancy_atoms'][0]['source_atom_id'], '1')
+        with self.assertRaisesRegex(ValueError, 'occupancy'):
+            build_report(zero, parameters=parameters, allow_partial=True)

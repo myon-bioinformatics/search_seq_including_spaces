@@ -293,7 +293,7 @@ def structure_backbone_paths(graph):
                     else 'rna' if residue in rna else None)
             marker = 'CA' if kind == 'protein' else "C4'"
             candidates = [a for a in atoms if a['name'] == marker
-                          and a.get('observation_status') != 'zero-occupancy']
+                          and a.get('observation_status') not in ('zero-occupancy', 'unknown-occupancy')]
             blank = [a for a in candidates if not a['altloc']]
             choices = blank if blank else candidates
             if (kind is None or not re.fullmatch(r'-?[0-9]+', residue_id)

@@ -1,7 +1,7 @@
-"""Compose an observed DNA/protein model from four existing repositories.
+"""Compose an observed DNA/protein model using existing repositories.
 
 Run with explicit sibling checkouts on PYTHONPATH, as documented in
-examples/structure-report.md. Input is an SSIS structure-download/1 receipt;
+examples/structure-report.md. Input is an SSIS structure-download/1 receipt
 or an explicitly requested PDB ID using the existing SSIS acquisition client.
 No invented coordinates.
 """
@@ -28,9 +28,16 @@ def build_report(record, *, model=None, parameters=None, allow_partial=False):
     graph = structure_graph(structure, model=model, cutoff=3.0, top=100)
     zero = {(a['model'], a['source_atom_id'], a['chain'], a['residue_id'], a['name'], a['altloc'])
             for a in observations['zero_occupancy_atoms']}
+    unknown = {(a['model'], a['source_atom_id'], a['chain'], a['residue_id'], a['name'], a['altloc'])
+               for a in observations['unknown_occupancy_atoms']}
     for atom in graph['nodes']:
-        if atom['type'] == 'Atom' and tuple(atom[k] for k in ('model', 'source_atom_id', 'chain', 'residue_id', 'name', 'altloc')) in zero:
+        if atom['type'] != 'Atom':
+            continue
+        identity = tuple(atom[k] for k in ('model', 'source_atom_id', 'chain', 'residue_id', 'name', 'altloc'))
+        if identity in zero:
             atom['observation_status'] = 'zero-occupancy'
+        elif identity in unknown:
+            atom['observation_status'] = 'unknown-occupancy'
     paths = structure_backbone_paths(graph)
     evaluation = None
     if parameters is not None:
@@ -81,7 +88,7 @@ def build_report(record, *, model=None, parameters=None, allow_partial=False):
             f'<p>Missingness declaration records: {len(observations["declarations"])}; '
             f'zero occupancy atom rows: {len(observations["zero_occupancy_atoms"])}; '
             f'unknown occupancy rows: {len(observations["unknown_occupancy_atoms"])}. '
-            'See observations.json. Zero occupancy points are not used as guides. '
+            'See observations.json. Zero or unknown occupancy points are not used as guides. '
             'Atom view includes deposited points, not necessarily observed atoms.</p>'
             + ('<p>Vacuum calculation: explicit parameterized observed subset.</p>' if evaluation is not None else '<p>Vacuum calculation: not requested.</p>')
             + plotly_figure(figure, div_id='structure', height=650)
