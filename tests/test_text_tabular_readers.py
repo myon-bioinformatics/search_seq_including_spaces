@@ -42,7 +42,7 @@ class TextTabularTests(unittest.TestCase):
                 stream = io.TextIOWrapper(io.BytesIO(text.encode()), encoding='utf-8', newline='')
                 with stream:
                     rows = list(read_sequences(stream, format=format, sequence_column='sequence',
-                                               name_column='name', description_column='note'))
+                                               id_column='name', description_column='note'))
                 self.assertEqual([(r.id, r.sequence) for r in rows], [('名' + delimiter + '前', 'acNT'), ('次', 'GG')])
                 self.assertEqual(rows[0].description, '説明' + newline + '二行')
                 self.assertEqual([(r.provenance.record_index, r.provenance.start_line,
@@ -69,11 +69,14 @@ class TextTabularTests(unittest.TestCase):
                 self.rows(text, sequence_column='sequence', id_column='id', source='fixture')
             self.assertEqual((caught.exception.source, caught.exception.line), ('fixture', line))
         for options in ({}, {'sequence_column': ''}, {'sequence_column': 1},
-                        {'sequence_column': 'sequence', 'id_column': 'id', 'name_column': 'name'},
                         {'sequence_column': 'sequence', 'id_column': ''},
                         {'sequence_column': 'sequence', 'description_column': 'missing'}):
             with self.subTest(options=options), self.assertRaises(SequenceReadError):
                 self.rows('sequence\nAC\n', **options)
+
+    def test_retired_identity_alias_is_not_accepted(self):
+        with self.assertRaises(TypeError):
+            self.rows('name,sequence\na,AC\n', sequence_column='sequence', name_column='name')
 
     def test_lazy_error_and_stream_lifetime(self):
         stream = NonSeek('sequence\nAC\n""\n')
@@ -90,9 +93,9 @@ class TextTabularTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for ext, text, options in [('txt', 'ac N\r\nGT\r\n', {}),
                                         ('csv', 'name,sequence\r\n名,"ac N\r\nGT"\r\n',
-                                         {'sequence_column': 'sequence', 'name_column': 'name'}),
+                                         {'sequence_column': 'sequence', 'id_column': 'name'}),
                                         ('tsv', 'name\tsequence\r\n名\t"ac N\r\nGT"\r\n',
-                                         {'sequence_column': 'sequence', 'name_column': 'name'})]:
+                                         {'sequence_column': 'sequence', 'id_column': 'name'})]:
                 for suffix, compress, codec in codecs:
                     with self.subTest(ext=ext, suffix=suffix):
                         path = Path(directory) / ('input.' + ext.upper() + suffix)

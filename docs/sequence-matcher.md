@@ -32,7 +32,7 @@ with closing(find_sequence_matches(
         print(envelope['record']['id'], envelope['result']['matches'])
 ```
 
-`input`, `format`, `source`, `sequence_column`, `id_column`, `name_column`, and
+`input`, `format`, `source`, `sequence_column`, `id_column`, and
 `description_column` are passed to the existing reader. Format selection,
 compression, column validation and supported subsets remain as documented in
 [sequence-readers.md](sequence-readers.md). `left`, `right`, `min_gap`, `max_gap`,

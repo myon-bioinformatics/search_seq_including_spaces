@@ -149,9 +149,8 @@ record, = read_sequences('sequence.txt.gz')
 # Header names are exact/case-sensitive, never guessed.
 records = read_sequences('table.csv.bz2', sequence_column='residues',
                          id_column='accession')
-# name_column is an alias for selecting the identity, not a description.
 records = read_sequences(text_stream, format='tsv', sequence_column='sequence',
-                         name_column='name', description_column='notes')
+                         id_column='name', description_column='notes')
 ```
 
 - `text`: concatenate all nonempty sequence lines after removing whitespace,
@@ -161,8 +160,7 @@ records = read_sequences(text_stream, format='tsv', sequence_column='sequence',
   non-whitespace line and ends at the last physical line, including trailing
   blank lines; internal blank lines are part of this bounding span.
 - `csv` / `tsv`: first logical row is the required header. `sequence_column` is
-  mandatory even with a recognized extension. Optional `id_column` or
-  `name_column` (mutually exclusive) selects a nonempty identity; otherwise IDs
+  mandatory even with a recognized extension. Optional `id_column` selects a nonempty identity; otherwise IDs
   are `record-1`, `record-2`, etc. Optional `description_column` copies a field
   verbatim, otherwise description is empty. Identity values are copied verbatim
   but must contain a non-whitespace character. Quality is None.
