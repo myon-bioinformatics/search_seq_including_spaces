@@ -1,4 +1,4 @@
-"""Verify 3KMD CI dispatch uses the locked canonical execution provider."""
+"""Verify CI dispatch and file receipts use the locked canonical execution provider."""
 import os
 from pathlib import Path
 import sys
@@ -63,6 +63,84 @@ class BrowserDispatchTests(unittest.TestCase):
                 result(stdout=SHA), candidate,
             ]):
                 self.assertEqual(checks.cmd_run_3kmd_browser(SHA, "out"), expected)
+
+
+
+class UnittestReceiptTests(unittest.TestCase):
+    def test_actual_child_report_and_nonempty_guard(self):
+        import io
+
+        # A real, isolated stdlib suite exercises the new pinned provider;
+        # never recursively start this repository's whole test suite.
+        for source, expected, marker in (
+            ("import unittest\nclass T(unittest.TestCase):\n"
+             "    def test_ok(self): self.assertTrue(True)\n", 0, b"Ran 1 test"),
+            ("import unittest\nclass T(unittest.TestCase):\n"
+             "    def test_bad(self): self.fail('intentional failure')\n", 1, b"intentional failure"),
+            ("# no tests\n", 1, b"Ran 0 tests"),
+        ):
+            with self.subTest(expected=expected, marker=marker), tempfile.TemporaryDirectory(prefix="ssis receipt ") as directory:
+                root = Path(directory)
+                (root / "tests").mkdir()
+                (root / "tests" / "test_probe.py").write_text(source, encoding="utf-8")
+                log = root / "report" / "unittest.log"
+                capture = SimpleNamespace(buffer=io.BytesIO())
+                with patch.object(checks, "ROOT", root), patch.object(checks.sys, "stdout", capture):
+                    self.assertEqual(checks.cmd_unittest(log), expected)
+                self.assertEqual(capture.buffer.getvalue(), log.read_bytes())
+                self.assertIn(marker, log.read_bytes())
+
+    def test_timeout_and_missing_exit_preserve_partial_receipt(self):
+        import io
+
+        for candidate, expected in (
+            (result(returncode=None, timed_out=True), 124),
+            (result(returncode=None), 1),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / "unittest.log"
+
+                def partial(command, **kwargs):
+                    self.assertFalse(kwargs["capture"])
+                    self.assertTrue(kwargs["merge_stderr"])
+                    self.assertEqual(kwargs["timeout"], 600)
+                    kwargs["stdout_file"].write(b"Ran 1 test in 0.01s\n")
+                    return candidate
+
+                capture = SimpleNamespace(buffer=io.BytesIO())
+                with patch.object(checks._cli, "run_command", side_effect=partial):
+                    with patch.object(checks.sys, "stdout", capture):
+                        self.assertEqual(checks.cmd_unittest(log), expected)
+                self.assertEqual(capture.buffer.getvalue(), log.read_bytes())
+
+    def test_ranking_file_uses_stdout_only(self):
+        import io
+        import json
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model_dir = root / "model"
+            model_dir.mkdir()
+            (model_dir / "provenance.json").write_text("{}", encoding="utf-8")
+            results = root / "results"
+            row = {"metrics": {}, "threshold_counts": {}}
+            payload = json.dumps({**row, "reference": row}).encode()
+
+            def fake(command, **kwargs):
+                if "stdout_file" in kwargs:
+                    self.assertFalse(kwargs["capture"])
+                    self.assertFalse(kwargs.get("merge_stderr", False))
+                    self.assertTrue(kwargs["check"])
+                    self.assertEqual(kwargs["timeout"], 600)
+                    kwargs["stdout_file"].write(payload)
+                return result()
+
+            with patch.object(checks, "ROOT", root), patch.object(checks._cli, "run_command", side_effect=fake) as run:
+                with patch.object(checks.sys, "stdout", io.StringIO()):
+                    self.assertEqual(checks.cmd_search_review(root / "TalkCompress", model_dir, results), 0)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual((results / "ranking.json").read_bytes(), payload)
+            self.assertEqual((results / "provenance.json").read_bytes(), b"{}")
 
 
 if __name__ == "__main__":
