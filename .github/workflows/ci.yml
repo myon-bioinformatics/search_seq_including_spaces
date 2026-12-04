@@ -248,17 +248,13 @@ jobs:
       - name: Measure real 3KMD and preserve exact source
         if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
         timeout-minutes: 3
-        run: |
-          export PYTHONPATH="$PWD:$PWD/.test-deps/structure/DRAgoWing:$PWD/.test-deps/structure/ascii_artist:$PWD/.test-deps/structure/PySaiyanWeBoo:$PWD/.test-deps/structure/CaChereCyCle:$PWD/.test-deps/structure/TalkCompress:$PWD/.test-deps/structure/PythDRagoras"
-          python -S examples/structure_benchmark.py --pdb 3KMD --out reports/3kmd-benchmark
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/.test-deps/structure/DRAgoWing:${{ github.workspace }}/.test-deps/structure/ascii_artist:${{ github.workspace }}/.test-deps/structure/PySaiyanWeBoo:${{ github.workspace }}/.test-deps/structure/CaChereCyCle:${{ github.workspace }}/.test-deps/structure/TalkCompress:${{ github.workspace }}/.test-deps/structure/PythDRagoras
+        run: python -S examples/structure_benchmark.py --pdb 3KMD --out reports/3kmd-benchmark
       - name: Observe actual 3D panels with BrowserTestKit
         if: ${{ matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
         timeout-minutes: 4
-        run: |
-          btk="$PWD/.test-deps/BrowserTestKit"
-          test "$(git -C "$btk" rev-parse HEAD)" = "2b94a3baaebc56bbae2ebdf7da0d0d1fe24367d1"
-          export PYTHONPATH="$PWD:$PWD/.test-deps/structure/PySaiyanWeBoo:$btk/tools"
-          uv run --project "$btk" --locked --no-dev --group browser --no-install-project --python "$(python -c 'import sys; print(sys.executable)')" python examples/structure_browser.py reports/3kmd-benchmark
+        run: python -S scripts/ci_checks.py run-3kmd-browser --expected-btk-sha 2b94a3baaebc56bbae2ebdf7da0d0d1fe24367d1 --out reports/3kmd-benchmark
       - name: Preserve explicit 3KMD measurement evidence
         if: ${{ !cancelled() && matrix.python-version == '3.15' && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[3kmd-benchmark]') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
