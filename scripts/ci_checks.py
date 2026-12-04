@@ -131,7 +131,7 @@ def cmd_run_3kmd_browser(expected_btk_sha: str, out_dir: str) -> int:
     res = subprocess.run(
         [
             "uv", "run", "--project", str(btk), "--locked", "--no-dev",
-            "--group", "browser", "--no-install-project",
+            "--group", "browser",
             "--python", sys.executable,
             "python", "examples/structure_browser.py", out_dir,
         ],
