@@ -1,18 +1,10 @@
 """Downstream integration of the pinned shared pytest adapter."""
-import importlib.util
 import sys
 import os, subprocess
 from pathlib import Path
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from seqlib import load_vendored
 
 
 pytest_receipt = load_vendored("search_seq_including_spaces_xprobe", "vendor/xprobe.py").pytest_receipt
@@ -34,18 +26,9 @@ def test_failure():
     env = dict(os.environ, PYTHONPATH=str(ROOT), PYTEST_DISABLE_PLUGIN_AUTOLOAD='1')
     env.pop('PYTEST_ADDOPTS', None)
     (tmp_path / "conftest.py").write_text(
-        "import importlib.util\nimport sys\nfrom pathlib import Path\n\n\n"
-        "def load_vendored(name, relpath):\n"
-        '    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""\n'
-        "    if name not in sys.modules:\n"
-        "        spec = importlib.util.spec_from_file_location(name, Path(%r) / relpath)\n"
-        "        module = importlib.util.module_from_spec(spec)\n"
-        "        sys.modules[name] = module\n"
-        "        spec.loader.exec_module(module)\n"
-        "    return sys.modules[name]\n\n"
+        "from seqlib import load_vendored\n"
         'load_vendored("search_seq_including_spaces_xprobe_pytest", "vendor/xprobe_pytest.py")\n'
-        'pytest_plugins = ["search_seq_including_spaces_xprobe_pytest"]\n'
-        % str(ROOT),
+        'pytest_plugins = ["search_seq_including_spaces_xprobe_pytest"]\n',
         encoding="utf-8")
     result = subprocess.run(
         ['uv', 'run', '--locked', '--project', str(ROOT), 'pytest', '-c', os.devnull,

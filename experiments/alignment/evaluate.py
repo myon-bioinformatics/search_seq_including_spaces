@@ -1,5 +1,4 @@
 """Score de novo alignments against pinned Rfam seed sequence rows."""
-import importlib.util
 import argparse
 from collections import Counter
 import gzip
@@ -16,14 +15,7 @@ from seqlib.alignment import align_records
 from seqlib.stockholm import read_stockholm
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[2] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from seqlib import load_vendored
 
 
 classification_metrics = load_vendored("search_seq_including_spaces_pythdragoras", "vendor/pythdragoras.py").classification_metrics
