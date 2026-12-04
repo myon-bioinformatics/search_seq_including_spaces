@@ -15,7 +15,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -46,7 +45,8 @@ def cmd_search_review(talkcompress: Path, model_dir: Path, results: Path) -> int
         argv = [str(talkcompress / ".venv/bin/python"), str(ROOT / "experiments/search_review/review.py"),
                 "--model-dir", str(model_dir), "evaluate"]
         print("+", " ".join(argv), flush=True)
-        subprocess.run(argv, stdout=out, check=True)
+        _cli.run_command(_cli.Command(argv), capture=False, stdout_file=out,
+                         cwd=ROOT, check=True, timeout=600)
     shutil.copy(model_dir / "provenance.json", results / "provenance.json")
     r = json.loads(ranking.read_text())
     print(json.dumps({n: {k: v[k] for k in ("metrics", "threshold_counts")}
@@ -98,16 +98,27 @@ def cmd_tracked_bytecode() -> int:
 
 def cmd_unittest(log: Path) -> int:
     """Preserve the stdlib suite's exact output, exit status and nonempty test guard."""
-    result = subprocess.run(
-        [sys.executable, "-S", "-m", "unittest", "discover", "-s", "tests", "-v"],
-        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
-    )
     log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_bytes(result.stdout)
-    sys.stdout.buffer.write(result.stdout)
+    with log.open("wb") as output:
+        result = _cli.run_command(
+            _cli.Command([sys.executable, "-S", "-m", "unittest", "discover", "-s", "tests", "-v"]),
+            cwd=ROOT, capture=False, stdout_file=output, merge_stderr=True, timeout=600,
+        )
+    has_tests = False
+    with log.open("rb") as output:
+        for line in output:
+            sys.stdout.buffer.write(line)
+            if re.match(rb"^Ran [1-9][0-9]* tests? in ", line):
+                has_tests = True
+    if result.timed_out:
+        print("::error title=Stdlib suite timeout::Unittest exceeded 600s", file=sys.stderr)
+        return 124
+    if result.returncode is None:
+        print("::error title=Stdlib suite incomplete::No observed exit status", file=sys.stderr)
+        return 1
     if result.returncode:
         return result.returncode
-    if not re.search(rb"^Ran [1-9][0-9]* tests? in ", result.stdout, re.MULTILINE):
+    if not has_tests:
         print("::error title=Empty stdlib suite::No tests ran", file=sys.stderr)
         return 1
     return 0
