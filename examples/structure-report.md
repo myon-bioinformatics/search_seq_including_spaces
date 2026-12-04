@@ -21,7 +21,7 @@ merged provider integration:
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
 | CaChereCyCle | `830bb1566b6910edb7debbaf7baffbfd38fc7de9` (merged #47) |
 | TalkCompress | `348b4cc5214d2195e7589a94a8b5cf3f8641f354` (merged #258) |
-| PythDRagoras | `dafbb2542d63f770b8c614f35dc04f0eba1d11f2` (merged #113, includes #110/#111) |
+| PythDRagoras | `6f8ad57ee273cd01eeda4d7e71f45f11d7964702` (canonical reconstruction error gate; includes #110/#111/#113) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:

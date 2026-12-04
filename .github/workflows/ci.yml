@@ -146,7 +146,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/PythDRagoras
-          ref: dafbb2542d63f770b8c614f35dc04f0eba1d11f2
+          ref: 6f8ad57ee273cd01eeda4d7e71f45f11d7964702
           path: .test-deps/structure/PythDRagoras
           persist-credentials: false
           sparse-checkout-cone-mode: false

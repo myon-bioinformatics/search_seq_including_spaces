@@ -133,6 +133,29 @@ class StructureReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'exceeds requested max error'):
             build_dna_report('ACGT',preview_options=dict(step=.1,max_error=0))
 
+    def test_coordinate_preview_uses_provider_error_gate_before_packing(self):
+        from unittest.mock import patch
+        from structure_report import coordinate_preview
+        from pythlib.coordinate_frames import approximate_coordinates
+
+        ids = ["a", "b"]
+        positions = {"a": [0., 0.], "b": [1., 1.]}
+        before = {key: row[:] for key, row in positions.items()}
+        with patch("pythlib.coordinate_frames.approximate_coordinates",
+                   wraps=approximate_coordinates) as provider:
+            with patch("talkcompress.pack_integer_rows") as pack:
+                with self.assertRaisesRegex(ValueError, "exceeds requested max error"):
+                    coordinate_preview(ids, positions, step=1., rank=1, max_error=0.)
+                pack.assert_not_called()
+            provider.assert_called_once_with([positions[key] for key in ids],
+                                             step=1., basis="identity", rank=1, max_error=0.)
+        manifest, packet, restored = coordinate_preview(ids, positions, step=1., rank=1, max_error=1.)
+        self.assertEqual(manifest["error"]["max_distance"], 1.)
+        self.assertEqual(manifest["max_allowed_error"], 1.)
+        self.assertTrue(packet)
+        self.assertEqual(restored, {"a": [0., 0.], "b": [1., 0.]})
+        self.assertEqual(positions, before)
+
     def test_observed_preview_leaves_source_and_vacuum_unchanged(self):
         source = '\n'.join([pdb_line(1,'CA','ALA','A',1,.123,0.),
                             pdb_line(2,'CA','GLY','A',2,3.923,0.)])+'\n'
