@@ -88,7 +88,9 @@ class UnifiedCIProducerTests(unittest.TestCase):
         job = fleet.workflow_job(ROOT, "test", "ci.yml")
         self.assertIn("runs-on: ${{ matrix.os }}", job)
         self.assertIn("python -S -m unittest discover -s tests -p test_sequence_readers.py -v", job)
-        self.assertIn("python -S -m unittest discover -s tests -v", job)
+        self.assertIn("python -S scripts/ci_checks.py tracked-bytecode", job)
+        self.assertIn("python -S scripts/ci_checks.py unittest --log", job)
+        self.assertIn("enforce-rfp: true", fleet.workflow_job(ROOT, "actionlint", "ci.yml"))
         self.assertIn("uv run --locked pytest tests -p vendor.xprobe_pytest", job)
         self.assertIn("name: junit-${{ matrix.artifact }}", job)
         self.assertIn("path: reports/${{ matrix.report }}", job)
@@ -149,10 +151,31 @@ class SharedFailureHandoffTests(unittest.TestCase):
 
     def test_all_ci_prerequisites_reach_parent_collector(self):
         job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime]", job)
+        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, follow-main]", job)
         self.assertIn("if: ${{ !cancelled() }}", job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)
         self.assertIn("contents: read", job)
         self.assertIn("actions: read", job)
         self.assertNotIn(": write", job)
+
+
+    def test_stdlib_runner_preserves_failure_and_rejects_empty_suite(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch, MagicMock
+
+        helper = load_vendored("ssis_ci_checks", "scripts/ci_checks.py")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "unittest.log"
+            for code, output, expected in (
+                (0, b"Ran 1 test in 0.001s\nOK\n", 0),
+                (0, b"Ran 0 tests in 0.001s\nOK\n", 1),
+                (1, b"Ran 1 test in 0.001s\nFAILED\n", 1),
+            ):
+                with self.subTest(code=code, output=output):
+                    with patch.object(helper.subprocess, "run", return_value=SimpleNamespace(returncode=code, stdout=output)) as run:
+                        with patch.object(helper.sys, "stdout", MagicMock()):
+                            self.assertEqual(helper.cmd_unittest(log), expected)
+                    self.assertEqual(log.read_bytes(), output)
+                    self.assertEqual(run.call_args.args[0][1:], ["-S", "-m", "unittest", "discover", "-s", "tests", "-v"])

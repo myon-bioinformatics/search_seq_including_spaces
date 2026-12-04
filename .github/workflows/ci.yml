@@ -65,6 +65,8 @@ jobs:
     permissions:
       contents: read
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+    with:
+      enforce-rfp: true
 
   vendor-lock:
     name: Vendor lock
@@ -129,19 +131,12 @@ jobs:
 
       - name: Check that no bytecode files are tracked
         if: matrix.os == 'ubuntu-latest'
-        run: |
-          tracked="$(git ls-files -- '*.pyc' '*.pyo' '__pycache__/*' '*/__pycache__/*')"
-          if [ -n "${tracked}" ]; then
-            echo "::error title=Tracked bytecode::${tracked}"
-            exit 1
-          fi
+        run: python -S scripts/ci_checks.py tracked-bytecode
       - name: Run unit tests without site-packages
         if: matrix.os == 'ubuntu-latest'
         env:
           SEARCHSEQ_RFAM_IN_PYTEST: "1"
-        run: |
-          python -S -m unittest discover -s tests -v 2>&1 | tee "${RUNNER_TEMP}/unittest.log"
-          grep -Eq '^Ran [1-9][0-9]* tests? in ' "${RUNNER_TEMP}/unittest.log"
+        run: python -S scripts/ci_checks.py unittest --log "${RUNNER_TEMP}/unittest.log"
       - name: Exercise runtime behavior without site-packages
         if: matrix.os != 'ubuntu-latest'
         run: python -S -m unittest discover -s tests -p test_sequence_readers.py -v
@@ -239,7 +234,7 @@ jobs:
           retention-days: 14
 
   failure-identity:
-    needs: [actionlint, vendor-lock, test, python-result-parity, runtime]
+    needs: [actionlint, vendor-lock, test, python-result-parity, runtime, follow-main]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -271,5 +266,4 @@ jobs:
       contents: write
     with:
       node-version: "26"
-      check: |
-        uv run --locked pytest tests -q
+      check: uv run --locked pytest tests -q
