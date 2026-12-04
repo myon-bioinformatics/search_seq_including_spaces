@@ -77,7 +77,7 @@ class UnittestReceiptTests(unittest.TestCase):
              "    def test_ok(self): self.assertTrue(True)\n", 0, b"Ran 1 test"),
             ("import unittest\nclass T(unittest.TestCase):\n"
              "    def test_bad(self): self.fail('intentional failure')\n", 1, b"intentional failure"),
-            ("# no tests\n", 1, b"Ran 0 tests"),
+            ("# no tests\n", 5, b"Ran 0 tests"),
         ):
             with self.subTest(expected=expected, marker=marker), tempfile.TemporaryDirectory(prefix="ssis receipt ") as directory:
                 root = Path(directory)
@@ -90,12 +90,13 @@ class UnittestReceiptTests(unittest.TestCase):
                 self.assertEqual(capture.buffer.getvalue(), log.read_bytes())
                 self.assertIn(marker, log.read_bytes())
 
-    def test_timeout_and_missing_exit_preserve_partial_receipt(self):
+    def test_timeout_missing_exit_and_empty_suite_preserve_receipt(self):
         import io
 
-        for candidate, expected in (
-            (result(returncode=None, timed_out=True), 124),
-            (result(returncode=None), 1),
+        for candidate, expected, receipt in (
+            (result(returncode=None, timed_out=True), 124, b"Ran 1 test in 0.01s\n"),
+            (result(returncode=None), 1, b"Ran 1 test in 0.01s\n"),
+            (result(returncode=0), 1, b"Ran 0 tests in 0.01s\n"),
         ):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
                 log = Path(directory) / "unittest.log"
@@ -104,7 +105,7 @@ class UnittestReceiptTests(unittest.TestCase):
                     self.assertFalse(kwargs["capture"])
                     self.assertTrue(kwargs["merge_stderr"])
                     self.assertEqual(kwargs["timeout"], 600)
-                    kwargs["stdout_file"].write(b"Ran 1 test in 0.01s\n")
+                    kwargs["stdout_file"].write(receipt)
                     return candidate
 
                 capture = SimpleNamespace(buffer=io.BytesIO())
