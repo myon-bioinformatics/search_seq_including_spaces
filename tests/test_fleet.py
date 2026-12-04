@@ -178,3 +178,17 @@ class SharedFailureHandoffTests(unittest.TestCase):
                             self.assertEqual(helper.cmd_unittest(log), expected)
                     self.assertEqual(log.read_bytes(), output)
                     self.assertEqual(run.call_args.args[0][1:], ["-S", "-m", "unittest", "discover", "-s", "tests", "-v"])
+
+
+    def test_ci_tracked_bytecode_uses_canonical_binary_runner(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        helper = load_vendored("ssis_ci_checks", "scripts/ci_checks.py")
+        provider = load_vendored("ssis_cli_args", "vendor/cli_args.py")
+        self.assertIs(helper._cli, provider)
+        self.assertFalse(hasattr(helper, "_run"))
+        for output, expected in ((b"", 0), (b"bad.pyc\x00", 1)):
+            with patch.object(provider, "run_command_bytes",
+                              return_value=SimpleNamespace(stdout=output)) as run:
+                self.assertEqual(helper.cmd_tracked_bytecode(), expected)
+            self.assertEqual(run.call_args.args[0].argv[:4], ("git", "ls-files", "-z", "--"))

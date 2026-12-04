@@ -24,20 +24,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
-    print("+", " ".join(cmd), flush=True)
-    return subprocess.run(cmd, check=True, **kwargs)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from seqlib import load_vendored
+
+_cli = load_vendored("ssis_cli_args", "vendor/cli_args.py")
 
 
 def cmd_search_review(talkcompress: Path, model_dir: Path, results: Path) -> int:
     results.mkdir(parents=True, exist_ok=True)
-    _run([sys.executable, str(talkcompress / "scripts/ai_readability.py"), "fetch",
-          "minilm-l6-xnli-onnx", "--dest", str(model_dir)])
-    _run(["uv", "sync", "--project", str(talkcompress), "--locked", "--only-group", "judge"])
+    for argv in (
+        [sys.executable, str(talkcompress / "scripts/ai_readability.py"), "fetch",
+         "minilm-l6-xnli-onnx", "--dest", str(model_dir)],
+        ["uv", "sync", "--project", str(talkcompress), "--locked", "--only-group", "judge"],
+    ):
+        print("+", " ".join(argv), flush=True)
+        _cli.run_command(_cli.Command(argv), capture=False, check=True)
     ranking = results / "ranking.json"
     with ranking.open("wb") as out:
-        _run([str(talkcompress / ".venv/bin/python"), str(ROOT / "experiments/search_review/review.py"),
-              "--model-dir", str(model_dir), "evaluate"], stdout=out)
+        # The ranking may be large; preserve direct file streaming and inherited stderr.
+        argv = [str(talkcompress / ".venv/bin/python"), str(ROOT / "experiments/search_review/review.py"),
+                "--model-dir", str(model_dir), "evaluate"]
+        print("+", " ".join(argv), flush=True)
+        subprocess.run(argv, stdout=out, check=True)
     shutil.copy(model_dir / "provenance.json", results / "provenance.json")
     r = json.loads(ranking.read_text())
     print(json.dumps({n: {k: v[k] for k in ("metrics", "threshold_counts")}
@@ -56,8 +65,10 @@ def _post(url: str, payload: bytes, headers: dict[str, str]) -> tuple[int, bytes
 
 
 def cmd_service_contract(service: str, port: int, response_path: Path) -> int:
-    published = _run(["docker", "compose", "port", service, str(port)],
-                     capture_output=True, text=True).stdout.strip()
+    published = _cli.run_command(
+        _cli.Command(["docker", "compose", "port", service, str(port)]),
+        capture=True, check=True,
+    ).stdout.strip()
     if published != f"127.0.0.1:{port}":
         raise SystemExit(f"unexpected published port: {published!r}")
     url = f"http://127.0.0.1:{port}/tools/call"
@@ -75,8 +86,10 @@ def cmd_service_contract(service: str, port: int, response_path: Path) -> int:
 
 
 def cmd_tracked_bytecode() -> int:
-    tracked = _run(["git", "ls-files", "-z", "--", "*.pyc", "*.pyo",
-                    "__pycache__/*", "*/__pycache__/*"], cwd=ROOT, capture_output=True).stdout
+    tracked = _cli.run_command_bytes(
+        _cli.Command(["git", "ls-files", "-z", "--", "*.pyc", "*.pyo",
+                      "__pycache__/*", "*/__pycache__/*"]), cwd=ROOT,
+    ).stdout
     if tracked:
         print("::error title=Tracked bytecode::" + repr(tracked), file=sys.stderr)
         return 1
