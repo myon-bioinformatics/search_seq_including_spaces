@@ -97,11 +97,16 @@ class UnittestReceiptTests(unittest.TestCase):
             (result(returncode=None, timed_out=True), 124, b"Ran 1 test in 0.01s\n"),
             (result(returncode=None), 1, b"Ran 1 test in 0.01s\n"),
             (result(returncode=0), 1, b"Ran 0 tests in 0.01s\n"),
+            (result(returncode=7), 7, b"Ran 1 test in 0.01s\nFAILED\n"),
         ):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
                 log = Path(directory) / "unittest.log"
 
                 def partial(command, **kwargs):
+                    self.assertEqual(command.argv, (
+                        sys.executable, "-S", "-m", "unittest", "discover", "-s", "tests", "-v",
+                    ))
+                    self.assertEqual(kwargs["cwd"], checks.ROOT)
                     self.assertFalse(kwargs["capture"])
                     self.assertTrue(kwargs["merge_stderr"])
                     self.assertEqual(kwargs["timeout"], 600)

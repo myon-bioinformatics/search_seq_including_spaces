@@ -159,27 +159,6 @@ class SharedFailureHandoffTests(unittest.TestCase):
         self.assertNotIn(": write", job)
 
 
-    def test_stdlib_runner_preserves_failure_and_rejects_empty_suite(self):
-        import tempfile
-        from types import SimpleNamespace
-        from unittest.mock import patch, MagicMock
-
-        helper = load_vendored("ssis_ci_checks", "scripts/ci_checks.py")
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "unittest.log"
-            for code, output, expected in (
-                (0, b"Ran 1 test in 0.001s\nOK\n", 0),
-                (0, b"Ran 0 tests in 0.001s\nOK\n", 1),
-                (1, b"Ran 1 test in 0.001s\nFAILED\n", 1),
-            ):
-                with self.subTest(code=code, output=output):
-                    with patch.object(helper.subprocess, "run", return_value=SimpleNamespace(returncode=code, stdout=output)) as run:
-                        with patch.object(helper.sys, "stdout", MagicMock()):
-                            self.assertEqual(helper.cmd_unittest(log), expected)
-                    self.assertEqual(log.read_bytes(), output)
-                    self.assertEqual(run.call_args.args[0][1:], ["-S", "-m", "unittest", "discover", "-s", "tests", "-v"])
-
-
     def test_ci_tracked_bytecode_uses_canonical_binary_runner(self):
         from types import SimpleNamespace
         from unittest.mock import patch
