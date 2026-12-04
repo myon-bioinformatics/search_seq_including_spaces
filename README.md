@@ -58,7 +58,7 @@ Complementary view of sequence readers, matching/candidate tools, and result sum
 
 ## Layout
 
-- Root: `ssis.py` is the sole supported CLI entry point, including MCP (`python -S ssis.py service stdio`) and HTTP (`python -S ssis.py service http`). The obsolete batch launcher has been removed. Its historical inputs/outputs remain in `legacy/`; use `ssis.py match` for current sequence searches.
+- Root: `ssis.py` is the sole supported CLI entry point, including MCP (`python -S ssis.py service stdio`) and HTTP (`python -S ssis.py service http`). Use `ssis.py match` for sequence searches. The historical chromosome-21 CSV records are preserved as regression fixtures under `tests/fixtures/`.
 - `seqlib/`: the helper modules (`sequence_readers.py`, `sequence_service.py`, matchers, comparison, summaries, and `seqlib/protein/`). Import them as `from seqlib.sequence_readers import ...`, `from seqlib.sequence_service import ...`, and `from seqlib.protein.features import ...`.
 - `tests/`, `docs/`, `scripts/`, `examples/` and `vendor/` hold the rest.
 

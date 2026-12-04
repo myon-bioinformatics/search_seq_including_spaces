@@ -60,3 +60,18 @@ here are 1-based and inclusive:
 The test query is the mature [cel-lin-4-5p, MIMAT0000002](https://mirbase.org/mature/MIMAT0000002).
 The two mRNAs were chosen from the [lin-28/lin-4 study](https://pubmed.ncbi.nlm.nih.gov/9054503/).
 The tests verify sequence occurrences using the canonical [seed classes](https://elifesciences.org/articles/05005).
+
+## Historical chromosome-21 search results
+
+The original CSV bytes were moved from the retired batch-launcher directory at
+[SSIS 80caa6a](https://github.com/myon-bioinformatics/SciSeqInfSuites/tree/80caa6a0a36cb6cc0633e6194bd269ad8f29e2c3/legacy/output_folder/example).
+No CSV data was rewritten; the Git blobs remain identical.
+
+| Fixture | Original result | Git blob |
+| --- | --- | --- |
+| `chromosome21-exact-hits.csv` | header-only cordence result | `1a2f79e3add043cbc95291cae444bc85effe68a7` |
+| `chromosome21-gapped-hits.csv` | semi-cordence result, 5966 hits | `88586ee388df72d7af3aca461187603a348a5243` |
+
+`tests/test_result_summary.py` checks both the zero-hit case and the complete
+5966-hit summary. These are frozen outputs, not a claim that the retired
+batch launcher or its missing input sequence can be executed today.
