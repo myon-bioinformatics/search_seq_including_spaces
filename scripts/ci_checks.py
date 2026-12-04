@@ -116,27 +116,32 @@ def cmd_unittest(log: Path) -> int:
 def cmd_run_3kmd_browser(expected_btk_sha: str, out_dir: str) -> int:
     """Verify BrowserTestKit checkout commit and run structure_browser.py."""
     btk = ROOT / ".test-deps" / "BrowserTestKit"
-    actual = subprocess.run(
-        ["git", "-C", str(btk), "rev-parse", "HEAD"],
-        capture_output=True, text=True, check=True,
+    actual = _cli.run_command(
+        _cli.Command(["git", "-C", str(btk), "rev-parse", "HEAD"]),
+        cwd=ROOT, timeout=10, max_output_bytes=4096, check=True,
     ).stdout.strip()
     if actual != expected_btk_sha:
         raise SystemExit(f"BrowserTestKit SHA mismatch: expected {expected_btk_sha}, got {actual}")
-    env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([
+    env = _cli.build_env({"PYTHONPATH": os.pathsep.join([
         str(ROOT),
         str(ROOT / ".test-deps/structure/PySaiyanWeBoo"),
         str(btk / "tools"),
-    ])
-    res = subprocess.run(
-        [
+    ])}, inherit=True)
+    res = _cli.run_command(
+        _cli.Command([
             "uv", "run", "--project", str(btk), "--locked", "--no-dev",
             "--group", "browser",
             "--python", sys.executable,
             "python", "examples/structure_browser.py", out_dir,
-        ],
-        cwd=ROOT, env=env, check=False,
+        ]),
+        cwd=ROOT, env=env, capture=False, timeout=210,
     )
+    if res.timed_out:
+        print("::error title=Browser verification timeout::3KMD browser command exceeded 210s", file=sys.stderr)
+        return 124
+    if res.returncode is None:
+        print("::error title=Browser verification incomplete::No observed exit status", file=sys.stderr)
+        return 1
     return res.returncode
 
 

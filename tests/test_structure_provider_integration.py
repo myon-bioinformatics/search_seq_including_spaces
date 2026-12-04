@@ -1,9 +1,12 @@
 """Exercise actual merged sibling providers in the existing native CI lane."""
 import os
 from pathlib import Path
-import subprocess
 import sys
 import unittest
+
+from seqlib import load_vendored
+
+_cli = load_vendored("ssis_cli_args", "vendor/cli_args.py")
 
 ROOT=Path(__file__).resolve().parents[1]
 PROVIDERS={
@@ -23,11 +26,13 @@ class StructureProviderIntegrationTests(unittest.TestCase):
             self.skipTest('explicit pinned structure providers not staged')
         root=Path(value).resolve()
         for name,expected in PROVIDERS.items():
-            result=subprocess.run(['git','-C',str(root/name),'rev-parse','HEAD'],
-                                  check=True,capture_output=True,text=True,timeout=10)
+            result = _cli.run_command(
+                _cli.Command(["git", "-C", str(root/name), "rev-parse", "HEAD"]),
+                cwd=ROOT, check=True, timeout=10, max_output_bytes=4096,
+            )
             self.assertEqual(result.stdout.strip(),expected,name)
-        env={**os.environ,'PYTHONPATH':os.pathsep.join(
-             [str(ROOT)]+[str(root/name) for name in PROVIDERS])}
+        env = _cli.build_env({"PYTHONPATH": os.pathsep.join(
+            [str(ROOT)] + [str(root/name) for name in PROVIDERS])}, inherit=True)
         # Use a fresh stdlib-only interpreter and check actual imports, avoiding
         # installed packages, mock renderers or incidental sibling checkouts.
         script=(
@@ -40,6 +45,8 @@ class StructureProviderIntegrationTests(unittest.TestCase):
             'assert suite.countTestCases() >= 13; '
             'sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())'
         )
-        run=subprocess.run([sys.executable,'-S','-c',script,str(root)],cwd=ROOT,env=env,
-                           capture_output=True,text=True,timeout=120)
+        run = _cli.run_command(
+            _cli.Command([sys.executable, "-S", "-c", script, str(root)]),
+            cwd=ROOT, env=env, timeout=120, max_output_bytes=4 * 1024 * 1024,
+        )
         self.assertEqual(run.returncode,0,run.stdout+'\n'+run.stderr)
