@@ -138,7 +138,7 @@ def _detect(handle, format, source):
 
 
 def read_sequences(input, *, format=None, source=None, sequence_column=None,
-                   id_column=None, name_column=None, description_column=None,
+                   id_column=None, description_column=None,
                    sequence_path=None, id_path=None, description_path=None):
     """Yield SequenceRecord from a path or caller-owned text stream.
 
@@ -148,9 +148,9 @@ def read_sequences(input, *, format=None, source=None, sequence_column=None,
     iterator explicitly to release its file. Memory is proportional to one
     record, not the whole file. CSV/TSV use csv.field_size_limit(); other
     formats have no fixed per-record cap. Tabular column names are explicit;
-    id_column and name_column are aliases and cannot be combined.
+    use id_column to select the record identity.
     """
-    columns = (sequence_column, id_column, name_column, description_column)
+    columns = (sequence_column, id_column, description_column)
     paths = (sequence_path, id_path, description_path)
     if isinstance(input, (str, os.PathLike)):
         path = os.fspath(input)
@@ -271,13 +271,10 @@ def _text(lines, source, compression):
 
 
 def _tabular(handle, source, compression, format, sequence_column, id_column,
-             name_column, description_column):
+             description_column):
     if not isinstance(sequence_column, str) or not sequence_column:
         raise SequenceReadError("csv/tsv requires a nonempty sequence_column name", source)
-    if id_column is not None and name_column is not None:
-        raise SequenceReadError("select id_column or name_column, not both", source)
-    identity = id_column if id_column is not None else name_column
-    for column in (identity, description_column):
+    for column in (id_column, description_column):
         if column is not None and (not isinstance(column, str) or not column):
             raise SequenceReadError("column names must be nonempty strings", source)
     # Keep terminators for csv.reader: quoted fields may contain newlines.
@@ -290,7 +287,7 @@ def _tabular(handle, source, compression, format, sequence_column, id_column,
             return
         if len(set(header)) != len(header) or any(not name for name in header):
             raise SequenceReadError("empty or duplicate column name", source, 1)
-        requested = (sequence_column, identity, description_column)
+        requested = (sequence_column, id_column, description_column)
         for column in requested:
             if column is not None and column not in header:
                 raise SequenceReadError(f"missing column {column!r}", source, 1)

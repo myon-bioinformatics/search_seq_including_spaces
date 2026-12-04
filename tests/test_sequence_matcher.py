@@ -98,22 +98,26 @@ class SequenceMatcherTests(unittest.TestCase):
                         self.assertEqual(alias['record']['source'], 'logical.wrong')
                         self.assertEqual(alias['result'], envelope['result'])
 
-    def test_csv_tsv_multiline_unicode_and_identity_alias(self):
+    def test_csv_tsv_multiline_unicode_and_identity_column(self):
         for format, delimiter in [('csv', ','), ('tsv', '\t')]:
             text = delimiter.join(['name', 'seq', 'notes']) + '\n'
             text += delimiter.join(['試料', '"ac\nNGT"', '"説明\n続き"']) + '\n'
             text += delimiter.join(['次', 'CC', 'none']) + '\n'
-            for identity_option in ('id_column', 'name_column'):
-                with self.subTest(format=format, identity_option=identity_option):
-                    rows = list(find_sequence_matches(io.StringIO(text), 'AC', 'GT',
-                                format=format, sequence_column='seq', description_column='notes',
-                                min_gap=1, **{identity_option: 'name'}))
-                    self.assertEqual([r['record']['id'] for r in rows], ['試料', '次'])
-                    self.assertEqual(rows[0]['record']['description'], '説明\n続き')
-                    self.assertEqual(rows[0]['record']['provenance']['start_line'], 2)
-                    self.assertEqual(rows[0]['record']['provenance']['end_line'], 4)
-                    self.assertEqual(rows[0]['result']['matches'][0]['source_span'], [1, 5])
-                    self.assertEqual(rows[1]['result']['matches'], [])
+            with self.subTest(format=format):
+                rows = list(find_sequence_matches(io.StringIO(text), 'AC', 'GT',
+                            format=format, sequence_column='seq', description_column='notes',
+                            min_gap=1, id_column='name'))
+                self.assertEqual([r['record']['id'] for r in rows], ['試料', '次'])
+                self.assertEqual(rows[0]['record']['description'], '説明\n続き')
+                self.assertEqual(rows[0]['record']['provenance']['start_line'], 2)
+                self.assertEqual(rows[0]['record']['provenance']['end_line'], 4)
+                self.assertEqual(rows[0]['result']['matches'][0]['source_span'], [1, 5])
+                self.assertEqual(rows[1]['result']['matches'], [])
+
+    def test_retired_matcher_identity_alias_is_not_accepted(self):
+        with self.assertRaises(TypeError):
+            list(find_sequence_matches(io.StringIO('name,seq\na,AC\n'), 'A', 'C',
+                 format='csv', sequence_column='seq', name_column='name'))
 
     def test_records_are_independent_not_concatenated(self):
         rows = list(find_sequence_matches(io.StringIO('>left\nAC\n>right\nGT\n'),

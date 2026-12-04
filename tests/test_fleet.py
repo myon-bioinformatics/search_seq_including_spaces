@@ -3,20 +3,14 @@ xprobe provenance, parent pins, action pins, CI Python setup, benchmark guard; s
 
 Helper behavior tests belong to upstream xprobe; this repository checks provenance and consumer integration.
 """
-import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 import unittest
 
 
-def load_vendored(name, relpath):
-    """Load a vendored file by path under a repo-unique name (cli_args README: Loading a vendored copy)."""
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relpath)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+from seqlib import load_vendored
 
 
 fleet = load_vendored("search_seq_including_spaces_fleet_check", "vendor/fleet_check.py")
@@ -24,14 +18,6 @@ fleet = load_vendored("search_seq_including_spaces_fleet_check", "vendor/fleet_c
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
 PARENT_PAGES_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
-# Node sources and the shared checks stay on accepted upstream commits with exact bytes.
-ACCEPTED = {
-    "vendor/xprobe.py",
-    "vendor/xprobe_pytest.py",
-    "vendor/fleet_check.py",
-    "vendor/cli_args.py",
-    "vendor/cli_args-LICENSE",
-}  # 🔁 locked destinations; they follow main
 
 
 class FleetTests(unittest.TestCase):
@@ -51,6 +37,13 @@ class FleetTests(unittest.TestCase):
     def test_pinned_runtime_helper(self):
         xprobe = load_vendored("search_seq_including_spaces_xprobe", "vendor/xprobe.py")
         self.assertTrue(callable(xprobe.pytest_receipt))
+
+    def test_vendor_loading_uses_the_locked_cli_provider(self):
+        provider = load_vendored("ssis_cli_args", "vendor/cli_args.py")
+        self.assertIs(provider.load_vendored("search_seq_including_spaces_fleet_check",
+                                            ROOT / "vendor/fleet_check.py"), fleet)
+        with self.assertRaises(ImportError):
+            load_vendored("search_seq_including_spaces_fleet_check", "vendor/xprobe.py")
 
     def test_parent_workflow_references_use_reviewed_rollout_commit(self):
         pages = fleet.PARENT + "/.github/workflows/reusable-pages-static.yml"
@@ -76,27 +69,50 @@ class FleetTests(unittest.TestCase):
 
 
 
-class PortabilityFailureHandoffTests(unittest.TestCase):
-    def test_obsolete_runtime_workflow_is_removed(self):
-        self.assertFalse((ROOT / '.github/workflows/runtime-compatibility.yml').exists())
-        runtime = fleet.workflow_job(ROOT, 'runtime', 'ci.yml')
-        self.assertIn("if: github.event_name != 'pull_request'", runtime)
-        self.assertIn('python: "3.10"', runtime)
-        self.assertIn('python: "3.15"', runtime)
-        self.assertIn('os: windows-latest', runtime)
-        self.assertIn('os: macos-latest', runtime)
+class UnifiedCIProducerTests(unittest.TestCase):
+    def test_legacy_lanes_are_replaced_by_one_matrix(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertFalse((ROOT / ".github/workflows/runtime-compatibility.yml").exists())
+        self.assertNotIn("\n  portability:", workflow)
+        self.assertNotIn("\n  portability-identity:", workflow)
+        self.assertNotIn("PYTHONPATH: build/shared", workflow)
+        self.assertNotIn("uv sync --locked", workflow)
+        self.assertIn('testpaths = ["tests"]', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        runtime = fleet.workflow_job(ROOT, "runtime", "ci.yml")
+        self.assertIn("reusable-stdlib-runtime.yml@main", runtime)
+        self.assertIn('python-versions: \'["3.10"]\'', runtime)
+        self.assertIn('"os":"windows-latest","python":"3.10"', runtime)
+        self.assertIn('"os":"macos-latest","python":"3.10"', runtime)
+        self.assertNotIn("3.15", runtime)
+        job = fleet.workflow_job(ROOT, "test", "ci.yml")
+        self.assertIn("runs-on: ${{ matrix.os }}", job)
+        self.assertIn("python -S -m unittest discover -s tests -p test_sequence_readers.py -v", job)
+        self.assertIn("python -S scripts/ci_checks.py tracked-bytecode", job)
+        self.assertIn("python -S scripts/ci_checks.py unittest --log", job)
+        self.assertIn("enforce-rfp: true", fleet.workflow_job(ROOT, "actionlint", "ci.yml"))
+        self.assertIn("uv run --locked pytest tests -p vendor.xprobe_pytest", job)
+        self.assertIn("name: junit-${{ matrix.artifact }}", job)
+        self.assertIn("path: reports/${{ matrix.report }}", job)
+        self.assertIn("if-no-files-found: error", job)
+        self.assertEqual(job.count("if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'"), 6)
 
-    def test_portability_collector_keeps_real_report_scope(self):
-        job = fleet.workflow_job(ROOT, "portability-identity", "ci.yml")
-        self.assertIn("needs: [runtime, portability]", job)
-        self.assertIn("if: ${{ !cancelled() && github.event_name != 'pull_request' }}", job)
-        self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
-        self.assertIn("reusable-junit-identity.yml@main", job)
-        self.assertIn("contents: read", job)
-        self.assertIn("actions: read", job)
-        self.assertNotIn(": write", job)
-        self.assertIn("junit-portability-windows-latest/portability-windows-latest.xml", job)
-        self.assertIn("junit-portability-macos-latest/portability-macos-latest.xml", job)
+    def test_matrix_reports_match_collector_exactly(self):
+        job = fleet.workflow_job(ROOT, "test", "ci.yml")
+        collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
+        matrix_line = next(line for line in job.splitlines() if "include: ${{" in line)
+        report_line = next(line for line in collector.splitlines() if "expected-reports:" in line)
+        pr, full = map(json.loads, re.findall(r"'(\[.*?\])'", matrix_line))
+        pr_reports, full_reports = map(json.loads, re.findall(r"'(\[.*?\])'", report_line))
+        self.assertEqual([(row["os"], row["python-version"]) for row in pr],
+                         [("ubuntu-latest", "3.15")])
+        self.assertCountEqual([(row["os"], row["python-version"]) for row in full],
+                              [("ubuntu-latest", "3.11"), ("ubuntu-latest", "3.12"),
+                               ("ubuntu-latest", "3.15"), ("windows-latest", "3.15"),
+                               ("macos-latest", "3.15")])
+        for rows, reports in ((pr, pr_reports), (full, full_reports)):
+            self.assertEqual(len({row["artifact"] for row in rows}), len(rows))
+            self.assertCountEqual([f'junit-{row["artifact"]}/{row["report"]}' for row in rows], reports)
+        self.assertIn('artifact-pattern: "junit-*"', collector)
 
 
 if __name__ == "__main__":
@@ -134,10 +150,45 @@ class SharedFailureHandoffTests(unittest.TestCase):
 
     def test_all_ci_prerequisites_reach_parent_collector(self):
         job = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
-        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity]", job)
+        self.assertIn("needs: [actionlint, vendor-lock, test, python-result-parity, runtime, follow-main]", job)
         self.assertIn("if: ${{ !cancelled() }}", job)
         self.assertIn("producer-failed: ${{ contains(needs.*.result, 'failure') }}", job)
         self.assertIn("reusable-junit-identity.yml@main", job)
         self.assertIn("contents: read", job)
         self.assertIn("actions: read", job)
         self.assertNotIn(": write", job)
+
+
+    def test_stdlib_runner_preserves_failure_and_rejects_empty_suite(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest.mock import patch, MagicMock
+
+        helper = load_vendored("ssis_ci_checks", "scripts/ci_checks.py")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "unittest.log"
+            for code, output, expected in (
+                (0, b"Ran 1 test in 0.001s\nOK\n", 0),
+                (0, b"Ran 0 tests in 0.001s\nOK\n", 1),
+                (1, b"Ran 1 test in 0.001s\nFAILED\n", 1),
+            ):
+                with self.subTest(code=code, output=output):
+                    with patch.object(helper.subprocess, "run", return_value=SimpleNamespace(returncode=code, stdout=output)) as run:
+                        with patch.object(helper.sys, "stdout", MagicMock()):
+                            self.assertEqual(helper.cmd_unittest(log), expected)
+                    self.assertEqual(log.read_bytes(), output)
+                    self.assertEqual(run.call_args.args[0][1:], ["-S", "-m", "unittest", "discover", "-s", "tests", "-v"])
+
+
+    def test_ci_tracked_bytecode_uses_canonical_binary_runner(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        helper = load_vendored("ssis_ci_checks", "scripts/ci_checks.py")
+        provider = load_vendored("ssis_cli_args", "vendor/cli_args.py")
+        self.assertIs(helper._cli, provider)
+        self.assertFalse(hasattr(helper, "_run"))
+        for output, expected in ((b"", 0), (b"bad.pyc\x00", 1)):
+            with patch.object(provider, "run_command_bytes",
+                              return_value=SimpleNamespace(stdout=output)) as run:
+                self.assertEqual(helper.cmd_tracked_bytecode(), expected)
+            self.assertEqual(run.call_args.args[0].argv[:4], ("git", "ls-files", "-z", "--"))

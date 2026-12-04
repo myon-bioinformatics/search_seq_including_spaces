@@ -7,7 +7,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PROVIDERS={
-    'PythDRagoras':'dafbb2542d63f770b8c614f35dc04f0eba1d11f2',
+    'PythDRagoras':'6f8ad57ee273cd01eeda4d7e71f45f11d7964702',
     'DRAgoWing':'5dc3d1c6f3544f9c1c9a797e121a036185c7b026',
     'ascii_artist':'8a949281b74a78c6f8f11d828cf1c2bbac787a94',
     'PySaiyanWeBoo':'73afd827d88a08e9d1fa4913c9de37dfc136be32',

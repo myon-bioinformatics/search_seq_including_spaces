@@ -19,17 +19,11 @@ def coordinate_preview(ids, positions, *, step, basis="identity", rank=None,
                        max_error=None):
     """Approximation is delegated; original world coordinates never mutate."""
     from hashlib import sha256
-    import math
     from pythlib.coordinate_frames import approximate_coordinates, restore_coordinate_frame
     from talkcompress import pack_integer_rows, unpack_integer_rows
 
     frame = approximate_coordinates([positions[i] for i in ids],
-                                    step=step, basis=basis, rank=rank)
-    if max_error is not None:
-        if type(max_error) not in (int,float) or not math.isfinite(max_error) or max_error < 0:
-            raise ValueError("max preview error must be finite and nonnegative")
-        if frame["error"]["max_distance"] > max_error:
-            raise ValueError("coordinate preview exceeds requested max error")
+                                    step=step, basis=basis, rank=rank, max_error=max_error)
     packet = pack_integer_rows(frame["coefficients"], columns=frame["rank"])
     width, coefficients = unpack_integer_rows(packet)
     if width != frame["rank"] or coefficients != frame["coefficients"]:

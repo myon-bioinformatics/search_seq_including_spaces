@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SummaryTests(unittest.TestCase):
     def test_real_csv_conserves_all_5966_hits_and_original(self):
-        path = next((ROOT / 'legacy/output_folder/example').glob('semi*'))
+        path = ROOT / 'tests/fixtures/chromosome21-gapped-hits.csv'
         before = path.read_bytes()
         doc = summarize_csv(path, top=3)
         self.assertEqual(doc['total_hits'], 5966)
@@ -19,6 +19,12 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(doc['omitted_regions'], 1243)
         self.assertEqual(before, path.read_bytes())
         self.assertEqual(summarize_csv(path, gap_merge=0)['total_regions'], 5966)
+
+    def test_header_only_historical_csv_has_no_hits(self):
+        path = ROOT / 'tests/fixtures/chromosome21-exact-hits.csv'
+        doc = summarize_csv(path)
+        self.assertEqual(doc['total_hits'], 0)
+        self.assertEqual(doc['total_regions'], 0)
 
     def test_boundaries_sort_duplicates_and_original_rows(self):
         rows = [dict(start_num=s, end_num=s+2, back_elements=b) for s,b in [(21,'B'),(1,'A'),(11,'A'),(11,'B'),(32,'C')]]

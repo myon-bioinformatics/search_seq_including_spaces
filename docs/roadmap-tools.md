@@ -2,7 +2,7 @@
 
 This increment addresses open issues #29 and #30 and implements the executable
 baseline across roadmap #2. Runtime remains Python 3.10+ standard library only;
-all existing protein golden files and the legacy script (now `legacy/definition_main.py`) are retained.
+all existing protein golden files and historical batch inputs/outputs are retained; the obsolete batch launcher is removed.
 
 ## Delivery map
 
@@ -287,7 +287,7 @@ options. `--json` (default) requires exactly one result, including one pattern;
 `--jsonl` emits results incrementally. A later input error exits 2 and may leave
 previously emitted JSONL lines; a prefix does **not** prove whole-input success.
 Malformed input, bad option combinations, limits and I/O errors exit 2 without
-a Python traceback. The legacy script and old protein output schemas are intact.
+a Python traceback. Historical batch records and old protein output schemas are intact.
 
 A pattern pack is `{"schema":"sequence-patterns/1","patterns":[...]}`. Each
 pattern requires unique nonempty `id`, `left`, `right`; optional fields are
@@ -467,10 +467,10 @@ H attached to N/O (0.5–1.3 Å), oxygen acceptor, D–A <=3.5 Å, H–A <=2.5 �
 complete donor/acceptor chemistry. Missing atoms cannot be inferred from absent
 records. Source hashes and reported atom references preserve evidence identity.
 
-HTTP: `python -S seqlib/sequence_service.py http` exposes `POST /tools/call` on loopback
+HTTP: `python -S ssis.py service http` exposes `POST /tools/call` on loopback
 port 8765, body `{"name":"match","arguments":{...}}`. It is a simple webhook/API,
 not the MCP Streamable HTTP transport. Browser origins and transfer-encoding are
-rejected. MCP: `python -S seqlib/sequence_service.py stdio` supports protocol 2025-11-25,
+rejected. MCP: `python -S ssis.py service stdio` supports protocol 2025-11-25,
 initialize/initialized, ping, tools/list and tools/call, no unsolicited messages.
 Both share strict schemas and computation/input/output caps, accept inline data,
 and cannot read files or fetch URLs. Tool execution errors are structured;
