@@ -96,6 +96,19 @@ class UnifiedCIProducerTests(unittest.TestCase):
         self.assertIn("if-no-files-found: error", job)
         self.assertEqual(job.count("if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'"), 6)
 
+    def test_native_junit_is_preserved_before_independent_stdlib_gate(self):
+        job = fleet.workflow_job(ROOT, "test", "ci.yml")
+        producer = job.index("name: Record native pytest outcomes and JUnit")
+        receipt = job.index("name: Preserve raw JUnit")
+        self.assertLess(producer, receipt)
+        self.assertIn("id: native-pytest", job[producer:receipt])
+        self.assertLess(receipt, job.index("name: Run unit tests without site-packages"))
+        self.assertLess(receipt, job.index("name: Exercise runtime behavior without site-packages"))
+        guard = "!cancelled() && (steps.native-pytest.outcome == 'success' || steps.native-pytest.outcome == 'failure')"
+        self.assertIn("if: ${{ " + guard + " && matrix.os == 'ubuntu-latest' }}", job)
+        self.assertIn("if: ${{ " + guard + " && matrix.os != 'ubuntu-latest' }}", job)
+        self.assertNotIn("continue-on-error: true", job)
+
     def test_matrix_reports_match_collector_exactly(self):
         job = fleet.workflow_job(ROOT, "test", "ci.yml")
         collector = fleet.workflow_job(ROOT, "failure-identity", "ci.yml")
