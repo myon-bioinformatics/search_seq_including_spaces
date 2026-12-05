@@ -387,7 +387,8 @@ class StructureBenchmarkTest(unittest.TestCase):
         from unittest.mock import patch
         from seqlib.acquisition import Client
         from structure_benchmark import benchmark, verify_saved_structure
-        from vendor.xprobe import run_cases
+        from seqlib import load_vendored
+        run_cases = load_vendored('ssis_xprobe', 'vendor/xprobe.py').run_cases
         import json
 
         # Deterministic synthetic input, not a substitute for a live 3KMD run.
