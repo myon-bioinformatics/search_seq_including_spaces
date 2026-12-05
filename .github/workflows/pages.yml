@@ -38,4 +38,4 @@ jobs:
       artifact_path: _site
       guide_page: docs/guide.page.json
       guide_features_config: docs/guide.features.json
-      guide_brand: search_seq_including_spaces   # ♻️ icon and favicon from CaChereCyCle (search_seq_including_spaces.icon / search_seq_including_spaces.favicon)
+      guide_brand: SciSeqInfSuites   # ♻️ icon and favicon from CaChereCyCle (SciSeqInfSuites.icon / SciSeqInfSuites.favicon)

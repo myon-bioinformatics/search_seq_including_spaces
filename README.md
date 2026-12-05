@@ -190,7 +190,7 @@ gap and ambiguity policies. Details and scientific boundaries:
 [docs/comparison.md](docs/comparison.md).
 
 ## SEARCH_SEQUENCE_IMAGE
-![SciSeqInfSuites search illustration](docs/images/search_seq_including_spaces-search.jpg)
+![SciSeqInfSuites search illustration](docs/images/ssis-search.jpg)
 
 ## References
 - About Nucleotides:https://www.ncbi.nlm.nih.gov/nuccore/

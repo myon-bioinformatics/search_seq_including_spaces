@@ -31,7 +31,7 @@ from seqlib.result_summary import summarize_windows
 from seqlib.sequence_commands import add_commands, dump
 from seqlib.protein.features import AMBIGUITY_POLICIES, protein_features, protein_profiles
 from seqlib.protein.parse import SequenceError, prepare, read_fasta
-from seqlib.protein.search_seq_including_spaces_render import MIN_WIDTH, render_ascii
+from seqlib.protein.ssis_render import MIN_WIDTH, render_ascii
 from seqlib.protein.roi import DEFAULT_THRESHOLDS, regions_of_interest
 
 EXIT_OK = 0

@@ -13,7 +13,7 @@ import unittest
 from seqlib import load_vendored
 
 
-fleet = load_vendored("search_seq_including_spaces_fleet_check", "vendor/fleet_check.py")
+fleet = load_vendored("ssis_fleet_check", "vendor/fleet_check.py")
 
 ROOT = fleet.repo_root(__file__)
 PARENT_WORKFLOW_PIN = "main"  # 🔁 own sources follow main (2026-11-28)
@@ -35,15 +35,15 @@ class FleetTests(unittest.TestCase):
         self.assertEqual(rows["vendor/xprobe_pytest.py"]["ref"], "main")  # 🔁 bytes are checked by check_lock
 
     def test_pinned_runtime_helper(self):
-        xprobe = load_vendored("search_seq_including_spaces_xprobe", "vendor/xprobe.py")
+        xprobe = load_vendored("ssis_xprobe", "vendor/xprobe.py")
         self.assertTrue(callable(xprobe.pytest_receipt))
 
     def test_vendor_loading_uses_the_locked_cli_provider(self):
         provider = load_vendored("ssis_cli_args", "vendor/cli_args.py")
-        self.assertIs(provider.load_vendored("search_seq_including_spaces_fleet_check",
+        self.assertIs(provider.load_vendored("ssis_fleet_check",
                                             ROOT / "vendor/fleet_check.py"), fleet)
         with self.assertRaises(ImportError):
-            load_vendored("search_seq_including_spaces_fleet_check", "vendor/xprobe.py")
+            load_vendored("ssis_fleet_check", "vendor/xprobe.py")
 
     def test_parent_workflow_references_use_reviewed_rollout_commit(self):
         pages = fleet.PARENT + "/.github/workflows/reusable-pages-static.yml"

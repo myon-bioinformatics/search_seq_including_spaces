@@ -7,7 +7,7 @@ from pathlib import Path
 from seqlib import load_vendored
 
 
-pytest_receipt = load_vendored("search_seq_including_spaces_xprobe", "vendor/xprobe.py").pytest_receipt
+pytest_receipt = load_vendored("ssis_xprobe", "vendor/xprobe.py").pytest_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,8 +27,8 @@ def test_failure():
     env.pop('PYTEST_ADDOPTS', None)
     (tmp_path / "conftest.py").write_text(
         "from seqlib import load_vendored\n"
-        'load_vendored("search_seq_including_spaces_xprobe_pytest", "vendor/xprobe_pytest.py")\n'
-        'pytest_plugins = ["search_seq_including_spaces_xprobe_pytest"]\n',
+        'load_vendored("ssis_xprobe_pytest", "vendor/xprobe_pytest.py")\n'
+        'pytest_plugins = ["ssis_xprobe_pytest"]\n',
         encoding="utf-8")
     result = subprocess.run(
         ['uv', 'run', '--locked', '--project', str(ROOT), 'pytest', '-c', os.devnull,

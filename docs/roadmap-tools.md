@@ -22,7 +22,7 @@ all existing protein golden files and historical batch inputs/outputs are retain
 | #30 | `candidates`, `select_representatives` | pairwise is a **separate fifth mode**; representative selection is an independent opt-in |
 
 Implementation and fixture validation do not constitute deployment or scientific
-validation. The [NCBI/RCSB smoke record](https://github.com/myon-bioinformatics/search_seq_including_spaces/issues/2#issuecomment-6157072586)
+validation. The [NCBI/RCSB smoke record](https://github.com/myon-bioinformatics/SciSeqInfSuites/issues/2#issuecomment-6157072586)
 and the Service container run document bounded operational checks. Live Jev calls and MEGA GUI import are optional interoperability checks.
 Search, annotations and alignment take priority. Scientific calibration remains
 open for claims about predictive quality.

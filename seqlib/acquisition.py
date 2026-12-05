@@ -33,7 +33,7 @@ class Client:
     transient transport failures and 429/5xx; sizes and parsing fail immediately.
     """
     def __init__(self, *, transport=urllib_transport, timeout=15, max_bytes=8*1024*1024,
-                 retries=2, sleep=time.sleep, clock=time.monotonic, cache=None, tool='search_seq_including_spaces', email=None):
+                 retries=2, sleep=time.sleep, clock=time.monotonic, cache=None, tool='SciSeqInfSuites', email=None):
         if isinstance(timeout, bool) or not isinstance(timeout, (int,float)) or not math.isfinite(timeout) or timeout <= 0:
             raise ValueError('timeout must be finite and positive')
         integer(max_bytes,'max_bytes',1)

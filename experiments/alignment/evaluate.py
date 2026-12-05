@@ -18,7 +18,7 @@ from seqlib.stockholm import read_stockholm
 from seqlib import load_vendored
 
 
-classification_metrics = load_vendored("search_seq_including_spaces_pythdragoras", "vendor/pythdragoras.py").classification_metrics
+classification_metrics = load_vendored("ssis_pythdragoras", "vendor/pythdragoras.py").classification_metrics
 
 FAMILIES = {'RF00001', 'RF00003', 'RF00004', 'RF00005', 'RF00015', 'RF00020', 'RF00026'}
 RELEASE_SHA256 = 'b06ac74d772609e863c5e1906eb491d699e9d325c5f22f4fc78126a808ad0bed'

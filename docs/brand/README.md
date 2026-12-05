@@ -4,4 +4,4 @@
 
 The root README previews the project icon and links to both PNG assets. A README cannot change GitHub’s browser-tab favicon.
 
-♻️ The images themselves now live in [CaChereCyCle](https://github.com/myon-bioinformatics/CaChereCyCle) as `search_seq_including_spaces.icon` / `search_seq_including_spaces.favicon` (the same bytes; the sha256 here still match), and Pages publishes them as [`icon.png`](https://myon-bioinformatics.github.io/search_seq_including_spaces/icon.png) / [`favicon.png`](https://myon-bioinformatics.github.io/search_seq_including_spaces/favicon.png).
+♻️ The images themselves now live in [CaChereCyCle](https://github.com/myon-bioinformatics/CaChereCyCle) as `SciSeqInfSuites.icon` / `SciSeqInfSuites.favicon` (the same bytes; the sha256 here still match), and Pages publishes them as [`icon.png`](https://myon-bioinformatics.github.io/SciSeqInfSuites/icon.png) / [`favicon.png`](https://myon-bioinformatics.github.io/SciSeqInfSuites/favicon.png).

@@ -7,7 +7,7 @@ Layering, lowest first (a module may import only from lower layers):
     L2  features               sequence-derived profiles           (PR B)
     L3  hints, roi             heuristics                           (PR C/E)
     L4  ss                     predicted secondary structure        (PR D)
-        search_seq_including_spaces_render
+        ssis_render
                                output sink: result dict -> text; imports
                                nothing from the package
 

@@ -6,7 +6,7 @@
   ],
   "coordinate_convention": "left, top, right-exclusive, bottom-exclusive",
   "project": {
-    "label": "search_seq_including_spaces",
+    "label": "SciSeqInfSuites",
     "icon": [
       331,
       634,
