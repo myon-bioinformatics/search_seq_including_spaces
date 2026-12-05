@@ -19,9 +19,9 @@ merged provider integration:
 | DRAgoWing | `5dc3d1c6f3544f9c1c9a797e121a036185c7b026` (merged #130) |
 | ascii_artist | `8a949281b74a78c6f8f11d828cf1c2bbac787a94` |
 | PySaiyanWeBoo | `73afd827d88a08e9d1fa4913c9de37dfc136be32` |
-| CaChereCyCle | `830bb1566b6910edb7debbaf7baffbfd38fc7de9` (merged #47) |
+| CaChereCyCle | `f413e2478fbc5783b02c1fabd3b7a37cb5fa6d4c` (merged #54; offline ZIP evidence verification) |
 | TalkCompress | `348b4cc5214d2195e7589a94a8b5cf3f8641f354` (merged #258) |
-| PythDRagoras | `6f8ad57ee273cd01eeda4d7e71f45f11d7964702` (canonical reconstruction error gate; includes #110/#111/#113) |
+| PythDRagoras | `ccdc4a5ad3d9708d8755979342980cfdcadb1757` (merged #122; public coordinate error verification) |
 
 Check out these repositories next to SSIS and verify their HEADs (and use
 clean working trees). Example commands for bash:
@@ -241,3 +241,35 @@ The existing artifact uploader preserves `reports/3kmd-benchmark`, including
 The numeric benchmark receipt is not overwritten by browser evidence.
 The latter can report partial/failure stages even when no success PNG exists.
 
+
+## Offline verification of preserved evidence
+
+Archive acquisition and run identity belong to gh_identity. Before expansion,
+use CaChereCyCle's `verify_zip_archive(path, sha256=trusted_digest, size=trusted_size)`
+to independently verify the ZIP and inventory all members. The digest and size
+must come from the preserved CI artifact metadata, not from the ZIP itself.
+Extract only the verified regular files into a private new directory; keep the
+original archive unchanged. BrowserTestKit's existing `check_capture_evidence`
+checks the separate capture receipt (use the original checkout SHA, run ID,
+attempt, project and capture set). These are not SSIS implementations.
+
+For the scientific layer, using the merged providers above and the existing
+PYTHONPATH, run:
+
+```sh
+python -S examples/structure_benchmark.py --verify-directory build/3kmd-benchmark --expected-source-sha256 1b5413c9854d6ec4923bedb7ce4fd50d9e8d39f10c42e2c5e3bb8faacdfec87c
+```
+
+The digest in this example is from the preserved 3KMD run 47324484656, artifact
+15834983015. For other runs, supply their own trusted source SHA. The verifier
+requires existing cache entries (no population or repair), restores the raw
+source through CaChereCyCle, compares parsed binary64 bits against a fresh parse,
+rebuilds authoritative graph/guide semantics without a renderer, restores the
+integer frame through TalkCompress/PythDRagoras and delegates the numerical
+metric to PythDRagoras. It checks ordered point identities, all per-point errors,
+reported sizes including the manifest and scientific tolerance. It does not
+measure or certify browser/GPU timing or authenticate a self-supplied digest.
+This is a version-bound domain adapter, not a generic verify.py. xprobe cases
+exercise corrupt identity, missing cache, point errors and size disagreement.
+The historical original ZIP and its original independent verification script
+remain unchanged.

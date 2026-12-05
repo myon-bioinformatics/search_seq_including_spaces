@@ -10,12 +10,12 @@ _cli = load_vendored("ssis_cli_args", "vendor/cli_args.py")
 
 ROOT=Path(__file__).resolve().parents[1]
 PROVIDERS={
-    'PythDRagoras':'6f8ad57ee273cd01eeda4d7e71f45f11d7964702',
+    'PythDRagoras':'ccdc4a5ad3d9708d8755979342980cfdcadb1757',
     'DRAgoWing':'5dc3d1c6f3544f9c1c9a797e121a036185c7b026',
     'ascii_artist':'8a949281b74a78c6f8f11d828cf1c2bbac787a94',
     'PySaiyanWeBoo':'73afd827d88a08e9d1fa4913c9de37dfc136be32',
     'TalkCompress':'348b4cc5214d2195e7589a94a8b5cf3f8641f354',
-    'CaChereCyCle':'830bb1566b6910edb7debbaf7baffbfd38fc7de9',
+    'CaChereCyCle':'f413e2478fbc5783b02c1fabd3b7a37cb5fa6d4c',
 }
 
 

@@ -20,13 +20,15 @@ def _digest(data):
     return sha256(data).hexdigest()
 
 
-def load_structure_record(record, *, cache=None, pack_rows=None, unpack_rows=None):
+def load_structure_record(record, *, cache=None, pack_rows=None, unpack_rows=None,
+                          require_cache_hit=False):
     """Return (structure, observations, cache_hit), preserving exact float bits.
 
     The source receipt is verified even on cache hits. The cache key includes
     parser contract and format, not a mutable PDB identifier. Invalidate by
     incrementing _SCHEMA when the parser/observation contract changes.
     A present but damaged entry fails closed; it is not a silent cache miss.
+    require_cache_hit prohibits population or repair during evidence verification.
     """
     if (not isinstance(record, dict) or record.get('schema') != 'structure-download/1'
             or record.get('format') not in ('cif', 'pdb')
@@ -42,6 +44,8 @@ def load_structure_record(record, *, cache=None, pack_rows=None, unpack_rows=Non
         return parse_structure(source, format=fmt), structure_observations(source, format=fmt)
 
     if cache is None:
+        if require_cache_hit:
+            raise ValueError('required parsed cache is missing')
         structure, observations = parse()
         return structure, observations, False
     if not callable(pack_rows) or not callable(unpack_rows):
@@ -87,6 +91,8 @@ def load_structure_record(record, *, cache=None, pack_rows=None, unpack_rows=Non
             atoms.append(Atom(**item, x=row[0], y=row[1], z=row[2]))
         return {**structure, 'atoms': atoms}, observations, True
 
+    if require_cache_hit:
+        raise ValueError('required parsed cache is missing')
     structure, observations = parse()
     metadata = []
     for atom in structure['atoms']:

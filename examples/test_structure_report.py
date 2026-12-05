@@ -386,7 +386,9 @@ class StructureBenchmarkTest(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
         from seqlib.acquisition import Client
-        from structure_benchmark import benchmark
+        from structure_benchmark import benchmark, verify_saved_structure
+        from seqlib import load_vendored
+        run_cases = load_vendored('ssis_xprobe', 'vendor/xprobe.py').run_cases
         import json
 
         # Deterministic synthetic input, not a substitute for a live 3KMD run.
@@ -424,6 +426,48 @@ class StructureBenchmarkTest(unittest.TestCase):
             self.assertEqual(json.loads((out/'benchmark.json').read_text(encoding='utf-8')),result)
             self.assertEqual((out/'preview.tni').stat().st_size,result['sizes_bytes']['tni1_packet'])
             self.assertTrue((out/'structure.html').is_file())
+            expected = result['source_sha256']
+            before = {p.relative_to(out): p.read_bytes() for p in out.rglob('*') if p.is_file()}
+            verified = verify_saved_structure(out, expected_source_sha256=expected)
+            self.assertEqual(verified['status'], 'verified')
+            self.assertEqual(verified['sizes_bytes'], result['sizes_bytes'])
+            self.assertEqual(verified['preview_atoms'], result['preview_atoms'])
+            self.assertEqual(verified['preview_max_error_angstrom'], result['preview_max_error_angstrom'])
+            self.assertEqual(before, {p.relative_to(out): p.read_bytes()
+                                      for p in out.rglob('*') if p.is_file()})
+
+            def probe(name):
+                if name == 'source':
+                    return verify_saved_structure(out, expected_source_sha256='0'*64)
+                if name == 'missing-cache':
+                    saved = out/'parsed-backup'
+                    (out/'parsed').rename(saved)
+                    try:
+                        return verify_saved_structure(out, expected_source_sha256=expected)
+                    finally:
+                        self.assertFalse((out/'parsed').exists())
+                        saved.rename(out/'parsed')
+                file = out/('preview.json' if name in ('identity', 'point-error') else 'benchmark.json')
+                raw = file.read_bytes()
+                value = json.loads(raw)
+                if name == 'identity':
+                    value['point_ids'][0] = value['point_ids'][1]
+                elif name == 'point-error':
+                    value['error']['point_distances'][0] += 1.
+                else:
+                    value['sizes_bytes']['preview_ccz_and_manifest'] += 1
+                try:
+                    file.write_text(json.dumps(value), encoding='utf-8')
+                    return verify_saved_structure(out, expected_source_sha256=expected)
+                finally:
+                    file.write_bytes(raw)
+
+            negative = run_cases(probe, [
+                dict(name=name, value=name, raises=ValueError)
+                for name in ('source', 'missing-cache', 'identity', 'point-error', 'size')
+            ])
+            self.assertTrue(negative['passed'], negative)
+            self.assertEqual(calls, ['https://files.rcsb.org/download/0SYN.pdb'])
             with self.assertRaises(FileExistsError):
                 benchmark('0SYN',out,format='pdb')
             with self.assertRaisesRegex(ValueError,'exceeds requested max error'):
