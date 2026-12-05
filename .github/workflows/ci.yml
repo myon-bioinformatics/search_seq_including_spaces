@@ -137,7 +137,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/PythDRagoras
-          ref: 6f8ad57ee273cd01eeda4d7e71f45f11d7964702
+          ref: ccdc4a5ad3d9708d8755979342980cfdcadb1757
           path: .test-deps/structure/PythDRagoras
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -197,7 +197,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/CaChereCyCle
-          ref: 830bb1566b6910edb7debbaf7baffbfd38fc7de9
+          ref: f413e2478fbc5783b02c1fabd3b7a37cb5fa6d4c
           path: .test-deps/structure/CaChereCyCle
           persist-credentials: false
           sparse-checkout-cone-mode: false

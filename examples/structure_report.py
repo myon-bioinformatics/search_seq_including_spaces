@@ -249,18 +249,8 @@ def build_protein_report(sequence, *, preview_options=None, littlebit_rank=None,
     return model,figure,table,page,preview
 
 
-def build_report(record, *, model=None, parameters=None, allow_partial=False,
-                 parsed_cache=None, preview_options=None):
-    from ascii_artist import render_table
-    from dragowing import structure_figure
-    from pysaiyanweboo import plotly_figure, remote_scripts, render_document
-
-    codecs = {}
-    if parsed_cache is not None:
-        from talkcompress import pack_numeric_rows, unpack_numeric_rows
-        codecs = dict(pack_rows=pack_numeric_rows, unpack_rows=unpack_numeric_rows)
-    structure, observations, _cache_hit = load_structure_record(
-        record, cache=parsed_cache, **codecs)
+def observed_structure_graph(structure, observations, *, model=None):
+    """Build the authoritative graph and guides without any renderer."""
     graph = structure_graph(structure, model=model, cutoff=3.0, top=100)
     zero = {(a['model'], a['source_atom_id'], a['chain'], a['residue_id'], a['name'], a['altloc'])
             for a in observations['zero_occupancy_atoms']}
@@ -275,6 +265,23 @@ def build_report(record, *, model=None, parameters=None, allow_partial=False,
         elif identity in unknown:
             atom['observation_status'] = 'unknown-occupancy'
     paths = structure_backbone_paths(graph)
+    graph['observations'] = observations
+    return graph, paths
+
+
+def build_report(record, *, model=None, parameters=None, allow_partial=False,
+                 parsed_cache=None, preview_options=None):
+    from ascii_artist import render_table
+    from dragowing import structure_figure
+    from pysaiyanweboo import plotly_figure, remote_scripts, render_document
+
+    codecs = {}
+    if parsed_cache is not None:
+        from talkcompress import pack_numeric_rows, unpack_numeric_rows
+        codecs = dict(pack_rows=pack_numeric_rows, unpack_rows=unpack_numeric_rows)
+    structure, observations, _cache_hit = load_structure_record(
+        record, cache=parsed_cache, **codecs)
+    graph, paths = observed_structure_graph(structure, observations, model=model)
     evaluation = None
     if parameters is not None:
         from seqlib.vacuum_model import vacuum_evaluate
@@ -284,7 +291,6 @@ def build_report(record, *, model=None, parameters=None, allow_partial=False,
             raise ValueError('deposited missingness records require review; use --allow-partial for the observed subset')
         evaluation = vacuum_evaluate(structure, parameters, model=graph['model'])
         evaluation['observation_scope'] = 'explicit parameterized observed atoms only; no reconstruction'
-    graph['observations'] = observations
     if evaluation is not None:
         graph['vacuum_evaluation'] = evaluation
     figure = structure_figure(graph, group_by='chain', backbone_paths=paths)
